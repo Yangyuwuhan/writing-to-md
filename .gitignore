@@ -1,3 +1,6 @@
+# Local offline wheels used only for testing (not part of the skill)
+vendor/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
