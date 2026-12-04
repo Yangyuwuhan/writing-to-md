@@ -6,7 +6,9 @@
 
 复制下面的提示词发给你的 Agent。
 
-> 请从 https://github.com/Yangyuwuhan/writing-to-md 下载完整的 writing-to-md 技能，按你所在 Agent 的技能发现机制安装。使用准备好的 Python 解释器运行技能目录内的 scripts/doctor.py，告诉我安装位置和检查结果。
+```text
+请从 https://github.com/Yangyuwuhan/writing-to-md 下载完整的 writing-to-md 技能，按你所在 Agent 的技能发现机制安装。使用准备好的 Python 解释器运行技能目录内的 scripts/doctor.py，告诉我安装位置和检查结果。
+```
 
 ## 手动安装
 
