@@ -28,7 +28,6 @@ REQUIRED = [
     "install.ps1",
     "assets/selftest.png",
     "references/output-spec.md",
-    "references/boundaries.md",
     "references/operations.md",
     "references/troubleshooting.md",
     "references/prompts/recognize.md",
@@ -95,7 +94,7 @@ def main() -> None:
         print("ok: skill.json matches all required files")
         return
 
-    MANIFEST.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    MANIFEST.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"ok: wrote {MANIFEST}")
 
 

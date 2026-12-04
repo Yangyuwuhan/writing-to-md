@@ -1,151 +1,69 @@
 # 操作手册
 
-主流程见 `SKILL.md`，格式见 `output-spec.md`，边界见 `boundaries.md`。
+安装入口见[仓库 README](../README.md)，Agent 主流程见 [SKILL.md](../SKILL.md)。以下命令中的 `python` 代表同一个已安装依赖的解释器。若使用技能自带的安装脚本，解释器通常位于 Linux/macOS 的 `.venv/bin/python` 或 Windows 的 `.venv\Scripts\python.exe`。
 
-## 1. 安装与解释器
-
-在 skill 根目录运行对应的安装脚本：
-
-```bash
-./install.sh
-```
-
-安装脚本会在 skill 目录创建 `.venv`，之后统一用：
-
-```bash
-PY=<skill>/.venv/bin/python
-$PY <skill>/scripts/doctor.py
-```
-
-如果依赖已经装在系统 Python 里，也可以把 `PY` 设为 `python3`。Windows 使用安装脚本输出的 `.venv\Scripts\python.exe`。命令分开执行时，把 `$PY`、`$PROJECT` 替换成实际路径。
-
-`doctor` 检查 Python、Pillow、PDF 引擎、skill 文件哈希、自检图、工作目录和磁盘空间。同一 session 内通过一次即可跳过；换 session、换机器或重新解压后必须重跑。
-
-## 2. 项目命名
-
-### 自动创建
-
-```bash
-$PY <skill>/scripts/ingest.py --input <扫描文件或目录>
-```
-
-- 默认在当前目录下创建 `<输入名>/`；输入是文件时用文件名 stem，输入是目录时用目录名。
-- 同名已存在时自动创建 `<名称> (1)/`、`<名称> (2)/`，不覆盖、不混入旧项目。
-- `--name` 可指定名称；`--root` 可指定父目录。
-- 命令输出 `project=/绝对路径`。
-
-### 指定目录
-
-```bash
-$PY <skill>/scripts/ingest.py --input <扫描> --work <项目目录>
-```
-
-`--work` 必须是新目录或空目录；已存在且非空时直接失败。一个项目只放一份文档，不要复用旧项目。
-
-## 3. 一次完整转录
-
-```bash
-PROJECT=<ingest 输出的路径>
-
-$PY <skill>/scripts/ingest.py --input <扫描>          # 得到 $PROJECT
-# 逐页识别，写 transcripts/page-NNN.md 和 .json
-$PY <skill>/scripts/assemble.py --work "$PROJECT" --title "课堂笔记"
-$PY <skill>/scripts/mdcheck.py --work "$PROJECT"
-$PY <skill>/scripts/finalize.py --work "$PROJECT"
-```
-
-最终位置：
+## 项目目录和导入
 
 ```text
-$PROJECT/final/
-  note.md
-  manifest.json
-  figures/
-  review.md
+python <skill>/scripts/ingest.py --input "<图片、PDF 或目录>"
+python <skill>/scripts/ingest.py --input "<输入>" --work "<新建或空目录>"
 ```
 
-`finalize` 会打印 `output=/绝对路径/final`。给用户的回复必须包含这个绝对路径，并列出 `note.md`、`manifest.json`、`figures/`、`review.md`。
+仅扫描目录顶层的 PNG、JPEG、WebP、TIFF、BMP 和 PDF，按文件名自然排序。建议按页编号命名。摄取 HEIC 或 RAW 前先转为支持的格式，双页扫描必要时先拆为单页。PDF 可用 `--dpi` 调整转换分辨率，默认 300。自动建项目时，`--root` 指定父目录，`--name` 指定名称，冲突时自动追加序号。显式 `--work` 时使用新建或空目录。
 
-## 4. Worker 提示词
-
-主 agent 可以按页范围分给多个 worker。给每个 worker 的提示词至少包含：
-
-```text
-你是 writing-to-md 的识别 worker。
-项目目录：<绝对路径>
-本次负责页：<起始页>-<结束页>
-逐页读取 <项目>/pages/page-NNN.png，按
-<skill>/references/prompts/recognize.md 的规则转录。
-每页写：
-  <项目>/transcripts/page-NNN.md
-  <项目>/transcripts/page-NNN.json
-只写这两个文件，不改其他页、不运行清理命令。
-页号必须与文件名一致；第一行是 <!-- page:N -->。
-看不清写 **?**，不要猜；失败时报告页号，不要伪造内容。
-```
-
-注意：
-
-- 一个 worker 一次只读一页，读完立即落盘，不要把 10 页图同时塞进上下文。
-- 多个 worker 可以并行写不同的 `page-NNN.*`，不要写同一个文件。
-- 全部 worker 完成后再运行 `assemble`；缺页会直接失败，不要用“跳过缺页”绕过。
-- 如果某页失败，先补该页，不要重新识别全部页。
-
-## 5. 失败恢复
-
-| 情况 | 处理 |
+| 目录 | 内容 |
 |---|---|
-| `ingest` 中途失败 | 项目里可能留下部分 pages；不要继续 assemble，删除/重命名该项目后重新 `ingest` |
-| 缺 `pages.json` | 重新 `ingest`，不要手工拼 pages.json |
-| 缺片段/页数不符 | 补 `transcripts/page-NNN.md`；不要用 `--force` 跳过 |
-| 页锚点错误 | 改片段第一行，再 `assemble --force` |
-| `mdcheck` 有 error | 改片段或 `draft/figures`，再 `assemble --force`，不要只改 `draft/note.md` |
-| `mdcheck` 有 warning | 人工核对；warning 不阻断交付 |
-| `finalize` 拒绝 | 看它列出的 manifest/页数/图片问题；不要用 `--allow-errors` 掩盖结构问题 |
-| `finalize` 已存在 | 确认要覆盖后加 `--force`；旧 `final/` 会备份为 `final.backup-*` |
-| `cleanup` 拒绝 | 交付不完整；先修复并重新 `finalize`；`--force` 只用于明确知道后果时 |
+| `input/` | 扫描件副本 |
+| `pages/` | 逐页 PNG 和 `pages.json` |
+| `transcripts/` | 每页的 Markdown 和置信度 |
+| `draft/` | 汇总正文、清单及裁图源 |
+| `checks/` | 疑点、检查报告和放大复核图 |
+| `final/` | 自包含的[交付包](output-spec.md#交付包) |
 
-`--allow-errors` 只用于“内容有错误但需要先拿到草稿”的场景；它会写 `released: false`，`cleanup` 默认不会清理这种交付。
+## 并行转录
 
-## 6. 打包与交付
+分派条件和批次大小见[主流程](../SKILL.md#转录流程)。按宿主的并发上限分波启动。末批可少于目标页数，页面特别密集时可缩小批次。建议每项目不超过 30 页。
 
-确认 `final/` 后：
+1. 主 Agent 先完成自检和导入，用 `pages/pages.json` 确定总页数，划分互不重叠的页段。调用前确认宿主允许分派，子代理能读取页图、技能文档并写入项目目录。
+2. 为每个页段填好[子代理分派模板](prompts/recognize.md#子代理分派模板)，同时提供技能目录和项目目录的绝对路径。
+3. 主 Agent 等任务结束，再对照 `pages.json` 逐页验收。检查片段文件名和锚点、JSON 页号和置信度、正文引用的裁图。组装脚本允许缺少置信度 JSON，因此需要单独验收这项。缺页或失败页由主 Agent 补做，或在原任务结束后重派。验收通过后由主 Agent 组装、校验并发布。
 
-```bash
-cd <project>
-zip -r "<project 名>-markdown.zip" final
-```
+宿主没有可用子代理，或子代理无法访问同一个项目时，主 Agent 按相同的逐页规则处理。
 
-交付回复模板：
+## 裁图和复核
 
 ```text
-已生成：<project>/final/
-  - note.md
-  - manifest.json
-  - figures/（N 个文件，或“无”）
-  - review.md
-
-打包：把 final/ 整个目录压缩即可。
+python <skill>/scripts/crop.py --work "<项目>" --page 3 --bbox 300,700,2100,1500 --out draft/figures/page-003-figure-1.png
+python <skill>/scripts/crop.py --work "<项目>" --page 3 --bbox-norm 120,340,260,380 --out checks/zoom-page-003.png --scale 2 --max-side 2200
 ```
 
-不要把 `draft/`、`pages/`、`transcripts/` 一起打包；这些是中间产物。
+`--bbox` 使用像素坐标，`--bbox-norm` 使用 0–1000 的归一化坐标，均按左、上、右、下排列。交付裁图和临时复核图放在不同目录。
 
-## 7. 清理
+## 组装和发布参数
 
-```bash
-$PY <skill>/scripts/cleanup.py --work "$PROJECT"            # 预演
-$PY <skill>/scripts/cleanup.py --work "$PROJECT" --apply    # 删除 pages/transcripts/draft/checks
+- `assemble.py --work <项目> --title <标题>` 写组装稿。重建已有组装稿加 `--force`，旧稿保留备份。
+- `mdcheck.py --work <项目>` 检查组装稿并写入 `checks/mdcheck.json`。
+- `finalize.py --work <项目>` 生成 `final/`。已有交付需加 `--force` 才能替换，旧包会备份。仅在需要保留校验未通过的材料时使用 `--allow-errors`，其清单标为未发布。
+
+## 归档与按页重组
+
+```text
+python <skill>/scripts/package.py archive "<项目>/final" --into "<知识库目录>"
+python <skill>/scripts/package.py split "<笔记包>" --part 1-2 "第一部分" --part 3-5 "第二部分" --into "<输出目录>"
+python <skill>/scripts/package.py merge "<第一部分>" "<第二部分>" --title "合并笔记" --into "<输出目录>"
 ```
 
-- 默认保留 `final/`、`input/`、`project.json`。
-- `--include-input` 删除原始扫描副本，不可恢复；确认另有备份再用。
-- `--keep transcripts` 等可保留某个中间目录。
-- 交付不完整时默认拒绝；`--force` 才允许。
-- 旧数字目录布局（`00-inbox` 等）不识别、不删除；需要时手动处理。
+每个输入都是已发布的笔记包，可以是项目的 `final/`、旧版交付包或此前的归档与重组结果。输出用标题命名，同名追加序号。使用时打开输出目录里的 `README.md`，移动或打包时带上整个目录。
 
-## 8. 隐私
+拆分使用当前包里的页码，从 1 开始，范围包含两端。可以用 `3,1-2` 保留指定顺序，同一子包内页码不可重复。可重复传入 `--part` 输出多个子包。合并依照参数顺序读取整包。重组后的页码重新连续编号，源页记录保留在清单中。输入包保持原样。
 
-- 扫描件默认只在本机处理，不上传。
-- `input/` 是副本；`cleanup` 默认保留。
-- 敏感材料建议交付后确认 `input/` 是否需要保留。
-- 不要把含个人信息的整页原图放进 `final/`；`final/figures/` 只放正文引用的裁图。
+## 清理和开发校验
+
+```text
+python <skill>/scripts/cleanup.py --work "<项目>"
+python <skill>/scripts/cleanup.py --work "<项目>" --apply
+```
+
+首条命令只预演。默认保留 `final/`、`input/` 和 `project.json`。`--keep transcripts` 可保留片段，`--include-input` 会将扫描件副本加入清理范围，须先保证原始扫描有备份。仍有未重新发布的修改时，先发布再清理。
+
+修改技能文件后运行 `python scripts/build_skill_manifest.py` 更新完整性清单，再运行 `python tests/smoke.py`。常见错误见[故障排查](troubleshooting.md)。

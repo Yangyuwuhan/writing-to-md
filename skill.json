@@ -2,8 +2,8 @@
   "name": "writing-to-md",
   "files": {
     "SKILL.md": {
-      "sha256": "86d0ecf949c63ec6c89443f84bbb8e619f3f71cdfde19fd5e7272dea0c29e198",
-      "size": 7500
+      "sha256": "a672b629c10e8e5616ec3e780acf6e3285fcae91ac6f762066f49759603b65b1",
+      "size": 2472
     },
     "assets/selftest.png": {
       "sha256": "554ac34c981f63d059b1d7eab8413b74ffd3c549fbf03f499868dbeb08eb9cd0",
@@ -17,37 +17,37 @@
       "sha256": "3c9683a36ae45754cde252f6a177d3faff0f25e373622cc9cce2ae79c6861211",
       "size": 1186
     },
-    "references/boundaries.md": {
-      "sha256": "ec7dc8f64efec81ac35b9a89c06024882c4066466ac7c55f975bb6fdbbf76b87",
-      "size": 4578
-    },
     "references/operations.md": {
-      "sha256": "c6e1c857f223fefb700a93f0ab314069d3a41799707a97250ad2bd4d5c66e246",
-      "size": 5437
+      "sha256": "cccd9ac0a3855a0fb20f27e5eb37a3452b4a875bc5ed3c4a3908060f5fd02040",
+      "size": 4807
     },
     "references/output-spec.md": {
-      "sha256": "47bb873b398d500db6b7f013b86d49c7e3f13d5e3cdc03807310ca6ea4e303cb",
-      "size": 14166
+      "sha256": "cd7d8ed1a267e1d511ddc6081448a75685e903986a00ff94373a863879fe2d59",
+      "size": 7286
     },
     "references/prompts/recognize.md": {
-      "sha256": "53cc7da5210200ca4c0b7362e7abb446db913b8fa459fc5d38369405a7aacb0f",
-      "size": 6122
+      "sha256": "0d05a89013c41a0f74b8cbad4bd7827d3e4ef82bc2154b43591a9643cb7c11e2",
+      "size": 2674
     },
     "references/troubleshooting.md": {
-      "sha256": "35f6814d12a3ee20d648114448ecc0a1cd2d13f32548ca41a837754f45263e45",
-      "size": 5540
+      "sha256": "ed43f5d367a6b630d79a1507b46c8f36824bd7f80eea405f7c38039ed2865f0f",
+      "size": 5895
     },
     "requirements.txt": {
       "sha256": "49717f9f9e6a35ba6b7d85f937028feb05aa809fb2d0e64c5fb82e831d330aa2",
       "size": 29
     },
     "scripts/assemble.py": {
-      "sha256": "4aac1d56b06e0092b0600ebf39a634c0b67595e2f6cd833dc78cfa179163aca0",
-      "size": 7991
+      "sha256": "992930d345833e9e32596cc00b5b49a1082774b0275725e9bfea218b5ed52ced",
+      "size": 8080
     },
     "scripts/build_skill_manifest.py": {
-      "sha256": "681243856f2e5fff61421a633105f4aaff3ba9c8fd20c5abcf495060b7cd9f74",
-      "size": 3108
+      "sha256": "932690483d3059414360220fbb6d683b8769701eec79e6d8159c88ab4411358e",
+      "size": 3090
+    },
+    "scripts/bundle.py": {
+      "sha256": "ff8c0bd97c4e37a2354bb21da69f9fe66517f601c8e77976b883464f74562619",
+      "size": 3343
     },
     "scripts/cleanup.py": {
       "sha256": "2f645a2554ea3cf7ea4d7e6e68e693c5a78d755298d283ec1a9793ce2d4cf862",
@@ -62,20 +62,28 @@
       "size": 8695
     },
     "scripts/finalize.py": {
-      "sha256": "671a021cca97101ec8223e585bbd9e93e5dc3e27bb4a1fbc742250b360610c2f",
-      "size": 8877
+      "sha256": "e8e139c51ddddb81c62d663ac92bf98da77dd2f5a106b2b29b68b7ccfc796b5a",
+      "size": 8903
+    },
+    "scripts/html_tables.py": {
+      "sha256": "6a300d3ec01880372b3cc6e9267cf8531f08b6e5b1326890c83fd076e2292eb4",
+      "size": 6646
     },
     "scripts/hwlib.py": {
-      "sha256": "1ed1b52dbc0749e4420fc43a02ef82e6fc53e614ea8db1e6a5cdb6e321c45463",
-      "size": 6924
+      "sha256": "495d21569ffbcda58158d0dcaa3382ec005e2fda3f5e9850a4bfb6578434f9ff",
+      "size": 7141
     },
     "scripts/ingest.py": {
       "sha256": "e4e6b3307f0ed3b103d3a5b171473534dbef2cd10713141cd498ee3eda1b42b5",
       "size": 9249
     },
     "scripts/mdcheck.py": {
-      "sha256": "ef723677868db370c68a097f9f513dc1c027462c64b982d03de7b1485a3b4653",
-      "size": 13335
+      "sha256": "3daaa7d2ef1b1691edee2c1bf274b7e6d142785fba81b6b3f1d3cbbd59c4a1d8",
+      "size": 13396
+    },
+    "scripts/package.py": {
+      "sha256": "912af2f41092dbab7ccb66240be9ac9e4d9b00e14337956c3b79e4acb65754f5",
+      "size": 15929
     }
   },
   "selftest": {

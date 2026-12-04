@@ -19,14 +19,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
+from html_tables import PALETTE, SPAN_RE, check_tables  # noqa: E402
 
-PALETTE = {"C00000", "1F6FEB", "2E7D32", "E65100", "6A1B9A", "6B6B6B"}
 RAW_BLACKLIST = [
     "\\input", "\\include", "\\includegraphics", "\\openin", "\\openout",
     "\\write", "\\immediate", "\\catcode", "\\usepackage", "\\documentclass",
     "\\newcommand", "\\renewcommand", "\\def", "\\let", "\\csname", "\\special",
 ]
-SPAN_RE = re.compile(r'<span\s+style="color:\s*#([0-9A-Fa-f]{6})\s*">')
 CODE_SPAN_RE = re.compile(r"(`+).*?\1")
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 PAGE_LINE_RE = re.compile(r"^\s*<!--\s*page:\s*(\d+)\s*-->\s*$")
@@ -186,7 +185,8 @@ def main() -> None:
         if info and info.split()[0].lower() == "mermaid":
             errors.append({"code": "mermaid", "message": "Mermaid diagrams are not part of the deliverable"})
             break
-    body = "\n".join(COMMENT_RE.sub("", line) for line in masked)
+    body = COMMENT_RE.sub(lambda match: "\n" * match[0].count("\n"), "\n".join(masked))
+    outside_tables = check_tables(body, lines, errors)
 
     markers: list[tuple[int, int]] = []
     for index, line in enumerate(masked):
@@ -235,10 +235,10 @@ def main() -> None:
         errors.append({"code": "pandoc-div", "message": 'found ":::" fenced div; use portable Markdown'})
     if re.search(r"(?<!\\)\{[.#][A-Za-z][^}]*\}", body):
         errors.append({"code": "pandoc-attr", "message": "found attribute syntax {...}; use plain Markdown"})
-    if KNOWN_HTML_RE.search(body):
-        errors.append({"code": "html-tag", "message": "only <span style=\"color:#...\"> is allowed as HTML"})
+    if KNOWN_HTML_RE.search("\n".join(outside_tables)):
+        errors.append({"code": "html-tag", "message": "use a color span or a standalone supported HTML table"})
     if re.search(r"^\s*\+[-=+]{2,}\+\s*$", body, re.M):
-        errors.append({"code": "grid-table", "message": "grid tables are not portable; use a pipe table"})
+        errors.append({"code": "grid-table", "message": "grid tables are not supported; use a pipe table or a supported HTML table"})
     if re.search(r"\\begin\s*\{tikzpicture\}|\\tikz\b|\\draw\b", body):
         errors.append({"code": "tikz", "message": "TikZ drawings are not part of the deliverable"})
 
@@ -306,7 +306,7 @@ def main() -> None:
         elif not path.is_file():
             errors.append({"code": "image-not-file", "message": f"image is not a file: {target}"})
 
-    table_errors(masked, errors)
+    table_errors(outside_tables, errors)
     for warning in math_warnings(body):
         warnings.append({"code": "math-unpaired", "message": warning})
 

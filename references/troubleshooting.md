@@ -26,7 +26,6 @@
 | 项目名已存在 | 自动模式会自动加 `(1)`；显式 `--work` 下请换路径 |
 | 低分辨率 warning | 小字可能误读；重新扫描或人工复核 |
 | 近空白 warning | 可能确实是空白页；确认后只保留页锚点 |
-| 页数很多 | 建议 ≤30 页/项目，按章节拆分；worker 5–10 页 |
 
 ## 3. 组装
 
@@ -65,7 +64,7 @@
 | `yaml` | 以 YAML frontmatter 开头 | 删除 frontmatter |
 | `pandoc-div` | `:::` div | 改普通 Markdown |
 | `pandoc-attr` | `{.x}` 属性 | 删除属性 |
-| `html-tag` | 出现 span 之外的 HTML | 改为纯 Markdown 或 `<span>` |
+| `html-tag` | 表格块外出现不支持的 HTML | 使用 Markdown、六色标记或独立的受限 HTML 表格 |
 | `grid-table` | grid 表 | 改管道表 |
 | `mermaid` | Mermaid 代码块 | 改文字说明或裁图 |
 | `tikz` | TikZ 命令 | 裁图，不写绘图代码 |
@@ -80,12 +79,12 @@
 
 | 错误码 | 含义 | 处理 |
 |---|---|---|
-| `table-width` | 表头/分隔行/数据行列数不一致 | 补齐或删除单元格 |
+| `table-width` | 管道表的表头、分隔行或数据行列数不一致 | 补齐或删除单元格 |
+| `html-table` | HTML 表格的标签、跨度或展开后的列数不合法 | 对照报错行与[表格规范](output-spec.md#表格)修正 |
 | `external-image` | 网络图片或绝对路径 | 改本地 `figures/...` |
 | `image-outside-figures` | 图片不在 `draft/figures/` | 用 `crop.py` 裁到 `draft/figures/` |
 | `missing-image` | 图片不存在 | 检查路径和文件名 |
 | `image-not-file` | 图片路径存在但不是文件 | 检查是否误写目录 |
-| `pages-json-missing` | 缺 `pages/pages.json`（warning） | 重新 `ingest` 或人工核对页数 |
 
 ### Warnings
 
@@ -101,7 +100,7 @@ warning 不阻断交付，但应在 `review.md` 中保留并人工确认。
 
 | 现象 | 处理 |
 |---|---|
-| `mdcheck failed; fix...` | 修 note/片段后重新 `assemble --force`，再 `finalize` |
+| `mdcheck failed; fix...` | 修正逐页片段后重新 `assemble --force`，再 `finalize` |
 | `manifest says N pages` | 重新 `assemble --force`，不要手改 manifest |
 | `figure not found` | 把图裁到 `draft/figures/`，链接写 `figures/...` |
 | `final already exists` | 加 `--force`；旧 final 会备份 |
@@ -109,12 +108,13 @@ warning 不阻断交付，但应在 `review.md` 中保留并人工确认。
 | `--include-input` 警告 | 确认原始扫描另有备份 |
 | 旧数字目录未处理 | 旧布局不识别；手动迁移或重新建项目 |
 
-## 6. 停止而不是猜测
+## 6. 归档与重组
 
-- 整页无法辨认；
-- PDF 页数无法确定；
-- `pages.json` 与实际页图长期矛盾；
-- skill 文件不完整；
-- 读图自检失败。
-
-单页局部看不清可以写 `**?**` 继续，但不要编造整页内容。
+| 现象 | 处理 |
+|---|---|
+| `requires a released note bundle` | 使用已通过检查并发布的目录 |
+| `note.md does not match manifest` | 从原项目重新交付，或找回未被改动的包 |
+| `missing or linked figure` | 恢复包内对应的实际图片文件 |
+| `invalid page range` 或 `duplicate page` | 使用当前包的页号，检查页范围和重复页 |
+| `missing footnote definition` 或 `duplicate footnote definition` | 修正源片段里的脚注并重新发布 |
+| `output directory must be outside` | 选择输入包之外的输出目录 |

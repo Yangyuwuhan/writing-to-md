@@ -11,7 +11,6 @@ must agree, every referenced figure must exist, and the copied note is verified.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -24,14 +23,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+from bundle import entry_text, sha256_file  # noqa: E402
 
 
 def collect_figures(note: Path) -> list[Path]:
@@ -49,17 +41,17 @@ def collect_figures(note: Path) -> list[Path]:
         if not path.is_file():
             hwlib.fail(f"figure not found: {target}")
         files.append(path)
-    return files
+    return list(dict.fromkeys(files))
 
 
-def run_mdcheck(work: Path) -> dict:
+def run_mdcheck(work: Path, *, quiet: bool = False) -> dict:
     script = Path(__file__).with_name("mdcheck.py")
     result = subprocess.run(
-        [sys.executable, "-B", str(script), "--work", str(work)],
+        [sys.executable, "-B", "-X", "utf8", str(script), "--work", str(work)],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
-    if result.stdout.strip():
+    if not quiet and result.stdout.strip():
         print(result.stdout.rstrip())
     if result.stderr.strip():
         print(result.stderr.rstrip(), file=sys.stderr)
@@ -193,6 +185,7 @@ def main() -> None:
         hwlib.write_json(tmp / "manifest.json", final_manifest)
         review = review_text(work, report, final_manifest, len(figures), line_count)
         hwlib.write_text(tmp / "review.md", review)
+        hwlib.write_text(tmp / "README.md", entry_text(final_manifest, len(figures)))
 
         if sha256_file(tmp / "note.md") != digest:
             hwlib.fail("copied note.md hash does not match the draft")
@@ -221,6 +214,7 @@ def main() -> None:
                 "pages": manifest["pages"],
                 "images": len(figures),
                 "deliverable": str(final / "note.md"),
+                "entry": str(final / "README.md"),
             },
             ensure_ascii=False,
         )

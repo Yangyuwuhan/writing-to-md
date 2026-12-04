@@ -181,23 +181,24 @@ def is_within(path: Path, root: Path) -> bool:
         return False
 
 
-def mask_code(text: str) -> str:
-    """Replace fenced blocks and inline code with spaces, preserving newlines."""
+def mask_code(text: str, *, preserve_offsets: bool = False) -> str:
+    """Mask fenced blocks and inline code, optionally retaining character offsets."""
     lines: list[str] = []
     fence: str | None = None
-    for line in text.splitlines():
+    blank = (lambda value: " " * len(value)) if preserve_offsets else (lambda value: "")
+    for line in (text.split("\n") if preserve_offsets else text.splitlines()):
         stripped = re.sub(r"^\s*(?:>\s*)*", "", line)
         if fence:
             if stripped.startswith(fence):
                 fence = None
-            lines.append("")
+            lines.append(blank(line))
             continue
         match = re.match(r"(`{3,}|~{3,})", stripped)
         if match:
             fence = match.group(1)
-            lines.append("")
+            lines.append(blank(line))
             continue
-        lines.append(re.sub(r"(`+).*?\1", "", line))
+        lines.append(re.sub(r"(`+).*?\1", lambda match: blank(match[0]), line))
     return "\n".join(lines)
 
 

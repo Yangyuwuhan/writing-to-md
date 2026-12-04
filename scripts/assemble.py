@@ -81,6 +81,16 @@ def safe_question_text(value: str) -> str:
     return " ".join(value.replace("`", "'").split())
 
 
+def questions_text(questions: list[dict]) -> str:
+    question_lines = ["# 待确认", ""]
+    for item in questions:
+        snippet = f"：`{safe_question_text(item['text'])}`" if item["text"] else ""
+        question_lines.append(f"- **p{item['page']}** {item['kind']}{snippet}")
+    if not questions:
+        question_lines.append("（无）")
+    return "\n".join(question_lines) + "\n"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True)
@@ -163,13 +173,7 @@ def main() -> None:
     for fragment in ordered:
         questions.extend(collect_questions(fragment))
 
-    question_lines = ["# 待确认", ""]
-    for item in questions:
-        snippet = f"：`{safe_question_text(item['text'])}`" if item["text"] else ""
-        question_lines.append(f"- **p{item['page']}** {item['kind']}{snippet}")
-    if not questions:
-        question_lines.append("（无）")
-    hwlib.write_text(checks / "questions.md", "\n".join(question_lines) + "\n")
+    hwlib.write_text(checks / "questions.md", questions_text(questions))
 
     title = args.title or old_manifest.get("title") or "手写笔记"
     manifest = {
