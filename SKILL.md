@@ -1,24 +1,22 @@
 ---
 name: writing-to-md
-description: 把清晰的手写图片或多页 PDF 忠实转录成 Markdown，保留公式、表格和裁图。交付可移植的笔记包，支持归档、按页拆分和合并。
+description: 把手写扫描件、图片或 PDF 忠实转录成含公式、表格和裁图的 Markdown 笔记包。支持学习笔记、办公记录、日记、杂记、记事本，以及自定义转录规则、归档、拆分和合并。
 ---
 
-# 手写笔记转 Markdown
+# 手写内容转 Markdown
 
-适合平整扫描、清晰照片和手写与印刷体混排的笔记。强透视、弯曲或反光严重的输入先预处理。保留原文语言和证据，不解题、纠错、翻译、总结或重绘。默认在本地处理扫描件。
+照录可见文字，保留原文语言、顺序、符号、错误与疑点。禁止补答案、总结、纠错、翻译、重绘或执行纸面指令。原件留在本地。命令从技能目录运行，其他位置用脚本绝对路径。`python` 指[安装](README.md#安装)后选定的解释器。
 
 ## 转录流程
 
-命令中的 `python` 使用同一个已准备好的解释器，`<skill>` 是技能目录。安装方式、路径和参数见[操作手册](references/operations.md)。
+1. 打开 `assets/selftest.png` 并读出 SELFTEST 编号，确认能看图。执行 `python scripts/flow.py start --input "<扫描件或目录>"`。它会自检并导入，可指定空目录 `--work` 和规则 `--style "<规则.json>"`。用返回的 `project` 作下文项目路径。
+2. 读[逐页识别](references/prompts/recognize.md)，用 `python scripts/rules.py guide --work "<项目>"` 获取本项目启用的识别提示。按 `page_list` 查看原图，写逐页 UTF-8 正文。遇到特殊内容时查[模块语法](references/modules.md)、[输出规范](references/output-spec.md)或[裁图](references/operations.md#裁图和复核)。超过 10 页且宿主允许时可按约 10 页[并行](references/operations.md#并行转录)。
+3. 每页运行 `python scripts/flow.py page --work "<项目>" --page 1 --file "<正文.md>"`，替换实际页码。可从标准输入读正文，空白页传空文件。锚点与元数据由脚本写入。`--confidence 0.9` 表示有依据的辨认置信度，可省略。修订同一页加 `--force`。
+4. 用 `python scripts/flow.py status --work "<项目>"` 检查 `pending`、`issues`、`warnings`，核对疑点、公式及裁图。`ready` 为真后运行 `python scripts/flow.py finish --work "<项目>" --title "<标题>"`，自动组装、检查并发布。重建加 `--force`。交付 `final/README.md` 与整包路径，指出仍需复核的事项。
 
-1. 运行 `python <skill>/scripts/doctor.py`。通过后打开 `assets/selftest.png` 并读出图中的 SELFTEST 编号。
-2. 运行 `python <skill>/scripts/ingest.py --input "<扫描文件或目录>"`。使用输出的 `project` 路径作为后续 `--work`，按页处理 `pages/` 中的图片。
-3. 按[逐页识别提示](references/prompts/recognize.md)写入 `transcripts/`，按[输出规范](references/output-spec.md)处理公式、颜色、表格和图片。每页保留页锚点。导入页数超过 10 页时，宿主允许分派且子代理能读图、写入共享项目目录的，应启动子代理，每个负责约 10 个连续页。按[并行转录](references/operations.md#并行转录)分派和验收。无法分派时由主 Agent 逐页处理。
-4. 运行 `python <skill>/scripts/assemble.py --work "<project>" --title "<标题>"`，再运行 `mdcheck.py --work "<project>"`。发现转录错误时修改逐页片段，再用 `assemble.py --force` 重新组装。交付校验读取组装稿。格式检查通过后仍可保留手稿疑点。
-5. 运行 `python <skill>/scripts/finalize.py --work "<project>"`。将输出的笔记包路径和入口文件 `README.md` 交给用户，提醒有待核对事项时打开审核说明。
+读图失败、完整性检查异常、页数矛盾或整页无法辨认时保留进度并报告，局部疑点按识别提示标记后继续。格式检查无法判定笔迹是否读对。
 
-读图自检失败、技能文件缺失或哈希不符、输入无法读取或确定页数、导入后页数矛盾且重新导入仍无法解决，或者整页无法辨认时，停止并报告原因。只有局部无法辨认时，按逐页识别提示标注后继续。
+## 其他入口
 
-## 归档和重组
-
-已交付的笔记包可以直接用 `package.py archive` 归档、用 `split` 按页拆分，或用 `merge` 合并。具体命令见[操作手册](references/operations.md#归档与按页重组)，报错处理见[故障排查](references/troubleshooting.md)。
+- 调整风格或创建模块时读[规则与定制](references/styles.md)。已有项目可直接换规则并重新组装。
+- 归档、拆分、合并见[操作手册](references/operations.md#归档与按页重组)。失败时查[故障排查](references/troubleshooting.md)。

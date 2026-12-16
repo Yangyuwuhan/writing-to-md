@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-CLEAN_UV_CACHE=0
-if [ -z "${UV_CACHE_DIR:-}" ]; then
-  export UV_CACHE_DIR="$PWD/.uv-cache"
-  CLEAN_UV_CACHE=1
-fi
+deps=(-r requirements.txt)
+if [ "${1:-}" = "--images-only" ]; then deps=("pillow>=10.0"); fi
 
 # Bundled wheels are built for CPython 3.10; prefer that interpreter offline.
 PYBIN="${PYTHON:-}"
@@ -24,17 +21,16 @@ fi
 
 if command -v uv >/dev/null 2>&1; then
   if [ -d vendor/wheels ]; then
-    uv pip install --python .venv/bin/python --no-index --find-links vendor/wheels -r requirements.txt
+    uv pip install --python .venv/bin/python --no-index --find-links vendor/wheels "${deps[@]}"
   else
-    uv pip install --python .venv/bin/python -r requirements.txt
+    uv pip install --python .venv/bin/python "${deps[@]}"
   fi
 else
   if [ -d vendor/wheels ]; then
-    .venv/bin/pip install --no-index --find-links vendor/wheels -r requirements.txt
+    .venv/bin/pip install --no-index --find-links vendor/wheels "${deps[@]}"
   else
-    .venv/bin/pip install -r requirements.txt
+    .venv/bin/pip install "${deps[@]}"
   fi
 fi
 
-if [ "$CLEAN_UV_CACHE" = 1 ]; then rm -rf "$UV_CACHE_DIR"; fi
 echo "ok: .venv/bin/python"

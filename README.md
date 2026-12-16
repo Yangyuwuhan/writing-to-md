@@ -1,28 +1,40 @@
-# writing-to-md
+# writing-to-md · 写页实验版
 
-把清晰的手写图片或 PDF 转录成 Markdown，保留公式、表格和原图裁切。交付包可以直接归档，也能按页拆分或合并。
+从手写扫描件得到能随文件夹一起移动的 Markdown 笔记。识别阶段保留原文与结构，出稿阶段按一份项目规则统一排版。改颜色、表格或题解样式后可以复用已有逐页源稿。
 
-## 通过 Agent 安装
+## 两分钟试用
 
-复制下面的提示词发给你的 Agent。
+有 Python 3.10 或更高版本即可启动工作室。Windows 可双击 `Studio.cmd`，也可以从本目录运行下列命令。
 
-```text
-请从 https://github.com/Yangyuwuhan/writing-to-md 下载完整的 writing-to-md 技能，按你所在 Agent 的技能发现机制安装。使用准备好的 Python 解释器运行技能目录内的 scripts/doctor.py，告诉我安装位置和检查结果。
+```sh
+python scripts/studio.py --open
 ```
 
-## 手动安装
+在浏览器选择「学术」查看题解和公式，切换「办公」查看会议与行动项。尝试编辑示例、切换阅读和 Markdown、下载样稿，用惯用阅读器复查。用完在终端按 Ctrl+C。端口冲突时加 `--port 0`。
 
-克隆仓库或下载并解压完整仓库，将目录放到你的 Agent 支持的技能位置。保留 `SKILL.md`、脚本、参考文档和资源文件。使用 Python 3.10+，在技能目录运行以下命令。若系统命令为 `python3` 或 `py -3`，用它替换 `python`。
+工作室通过本机回环地址调用与出稿相同的 Python 渲染器。目录内附 Marked、DOMPurify、KaTeX 及其许可证，运行时无需联网、Node 或额外安装前端依赖。浏览器提供近似预览，字号仅影响预览，最终显示由阅读器决定。直接打开 HTML 文件不会启动渲染器。
 
-```text
-python -m pip install "Pillow>=10.0"
-python scripts/doctor.py
-```
+## 安装
 
-处理 PDF 时，在同一 Python 环境补装 PDF 引擎，再运行自检。
+仅编辑或预览规则无需安装 Python 包。扫描件转录需要能看图的 Agent，脚本负责导入、排版、检查和交付。把本目录作为 `writing-to-md` 放入宿主技能目录，确保 `SKILL.md` 在该目录第一层。
 
-```text
-python -m pip install "pypdfium2>=4.30"
-```
+| 平台 | 安装图片和 PDF 支持 | 仅图片 | 后续使用的解释器 |
+|---|---|---|---|
+| Windows PowerShell | `.\install.ps1` | `.\install.ps1 -ImagesOnly` | `.\.venv\Scripts\python.exe` |
+| macOS / Linux | `bash install.sh` | `bash install.sh --images-only` | `.venv/bin/python` |
 
-[Agent 工作流](SKILL.md) · [操作手册](references/operations.md) · [许可证 AGPL-3.0](LICENSE)
+图片使用 Pillow，PDF 另需 pypdfium2。也可在自己的虚拟环境中运行 `python -m pip install -r requirements.txt`。用同一解释器执行 `python scripts/doctor.py`。不要把扫描件和工作项目放进技能安装目录。
+
+## 按任务查阅
+
+| 想做的事 | 从这里开始 |
+|---|---|
+| 转录一份笔记 | [四步流程](SKILL.md#转录流程) → [识别与存疑](references/prompts/recognize.md) |
+| 选择场景，修改或新建规则 | [工作室与命令行](references/styles.md) |
+| 记录表格、颜色、公式和题解 | [源稿标记与示例](references/modules.md) → [交付格式](references/output-spec.md) |
+| 裁图、重新组装、拆分或归档 | [操作手册](references/operations.md) |
+| 处理错误或验证改动 | [排查](references/troubleshooting.md) · [开发与测试](references/testing.md) |
+
+可以直接对 Agent 说「用办公规则，启用摘录，把决议改成引用，添加一个沿用注意样式的风险模块。先给我样稿，再把规则另存为周会.json」。具体样式和示例独立于原文，项目规则随时可以导出。
+
+[许可证](LICENSE) · [前端组件及各自许可证](studio/deps/)

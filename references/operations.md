@@ -4,6 +4,8 @@
 
 ## 项目目录和导入
 
+通常用[四步流程](../SKILL.md#转录流程)。下列命令用于单独导入，例如调整 PDF 分辨率。`flow.py start` 会额外保存项目规则 `style.json`，单独导入时可自行放入该文件，缺省使用学术预设。
+
 ```text
 python <skill>/scripts/ingest.py --input "<图片、PDF 或目录>"
 python <skill>/scripts/ingest.py --input "<输入>" --work "<新建或空目录>"
@@ -26,7 +28,7 @@ python <skill>/scripts/ingest.py --input "<输入>" --work "<新建或空目录>
 
 1. 主 Agent 先完成自检和导入，用 `pages/pages.json` 确定总页数，划分互不重叠的页段。调用前确认宿主允许分派，子代理能读取页图、技能文档并写入项目目录。
 2. 为每个页段填好[子代理分派模板](prompts/recognize.md#子代理分派模板)，同时提供技能目录和项目目录的绝对路径。
-3. 主 Agent 等任务结束，再对照 `pages.json` 逐页验收。检查片段文件名和锚点、JSON 页号和置信度、正文引用的裁图。组装脚本允许缺少置信度 JSON，因此需要单独验收这项。缺页或失败页由主 Agent 补做，或在原任务结束后重派。验收通过后由主 Agent 组装、校验并发布。
+3. 主 Agent 等任务结束，再对照 `pages.json` 逐页验收。用 `flow.py status --work "<项目>"` 核对页码、锚点与元数据，再人工检查正文和裁图。旧项目可缺少置信度文件。缺页或失败页由主 Agent 补做，或在原任务结束后重派。验收通过后由主 Agent 组装、校验并发布。
 
 宿主没有可用子代理，或子代理无法访问同一个项目时，主 Agent 按相同的逐页规则处理。
 

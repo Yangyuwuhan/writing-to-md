@@ -27,7 +27,11 @@ REQUIRED = [
     "install.sh",
     "install.ps1",
     "assets/selftest.png",
+    "assets/modules.json",
     "references/output-spec.md",
+    "references/styles.md",
+    "references/modules.md",
+    "references/testing.md",
     "references/operations.md",
     "references/troubleshooting.md",
     "references/prompts/recognize.md",
@@ -54,6 +58,7 @@ def build() -> dict:
     files: dict[str, dict] = {}
     missing: list[str] = []
     paths = list(REQUIRED)
+    paths += [p.relative_to(SKILL_DIR).as_posix() for p in (SKILL_DIR / "studio").rglob("*") if p.is_file()]
     paths += [f"scripts/{path.name}" for path in sorted((SKILL_DIR / "scripts").glob("*.py"))]
     for relative in sorted(set(paths)):
         path = SKILL_DIR / relative

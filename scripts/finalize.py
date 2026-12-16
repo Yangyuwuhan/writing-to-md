@@ -97,6 +97,9 @@ def review_text(
         lines += ["", "## 警告", ""]
         for warning in report["warnings"]:
             lines.append(f"- `{warning.get('code')}` {warning.get('message')}")
+    hints = hwlib.read_json(work / hwlib.DIRS["checks"] / "style.json", {}).get("warnings", [])
+    if hints:
+        lines += ["", "## 样式兼容提示", "", *[f"- {hint}" for hint in hints]]
     lines += ["", "## 待确认", "", questions]
     return "\n".join(lines) + "\n"
 

@@ -1,6 +1,6 @@
 # 逐页识别提示
 
-这份规则适用于单页转录和子代理的批量转录。一次处理一张指定页图。文件写到 `transcripts/page-NNN.md`，第一行是 `<!-- page:N -->`，页号沿用任务指定值。同页写 `transcripts/page-NNN.json`，例如 `{"page": 1, "confidence": 0.9}`。分数为 0–1，依据整页可辨认程度填写。空白页保留锚点。
+这份规则适用于单页转录和子代理的批量转录。一次处理一张指定页图。按照[主流程](../../SKILL.md#转录流程)将逐页正文交给 `flow.py page`。空白页输入空正文。脚本按原页号写入片段、页锚点和元数据。
 
 ## 阅读原稿
 
@@ -14,14 +14,14 @@
 - 字形看似可读但仍存疑时照录，在相关段落后另起一段写 `<!-- 存疑: 说明 -->`。
 - 明确划掉重写时正文写改后内容，在后面另起一段写 `<!-- 原读法: 原文 -->`。
 
-按[输出规范](../output-spec.md#正文-notemd)排版。需要裁图时参考[操作手册](../operations.md#裁图和复核)。
+先按[模块转录规则](../modules.md)保留语义标记、原始标签和笔迹。涉及模块时以该文档为准。其他内容按[输出规范](../output-spec.md#正文-notemd)排版。需要裁图时参考[操作手册](../operations.md#裁图和复核)。
 
 ## 子代理分派模板
 
 主 Agent 将下面四个占位符替换成实际值后发送。路径用绝对路径，页码为全项目页码，起止均包含。
 
-> 技能目录为 `{SKILL_DIR}`，项目目录为 `{PROJECT_DIR}`。请只转录第 `{FIRST_PAGE}` 至 `{LAST_PAGE}` 页。先读取技能目录内的 `references/prompts/recognize.md` 和 `references/output-spec.md`。需要裁图时查阅 `references/operations.md` 的「裁图和复核」一节。
+> 技能目录为 `{SKILL_DIR}`，项目目录为 `{PROJECT_DIR}`。请只转录第 `{FIRST_PAGE}` 至 `{LAST_PAGE}` 页。先读取技能目录内的 `references/modules.md` 并执行 `python "{SKILL_DIR}/scripts/rules.py" guide --work "{PROJECT_DIR}"`，再读取 `references/prompts/recognize.md` 和 `references/output-spec.md`。需要裁图时查阅 `references/operations.md` 的「裁图和复核」一节。
 >
-> 按页号依次打开项目内的 `pages/page-NNN.png`，每读完一页就写入该页的 `transcripts/page-NNN.md` 和 `transcripts/page-NNN.json`。文件名中的 NNN 沿用原始页号并至少补足三位，页锚点和 JSON 的 `page` 用同一页号。需要引用的裁图放入 `draft/figures/`，并用该页的文件名前缀。空白页也要写片段和 JSON。
+> 按页号依次打开项目内的 `pages/page-NNN.png`，每读完一页把 UTF-8 正文通过标准输入交给 `python "{SKILL_DIR}/scripts/flow.py" page --work "{PROJECT_DIR}" --page N`，N 使用项目页号。需要引用的裁图放入 `draft/figures/`，并用该页的文件名前缀。空白页也要写片段和 JSON。
 >
 > 写入范围限于分派页的片段、元数据和裁图。整页无法辨认或文件无法读取时，将该页列为未完成并说明原因。完成后回报「已写入页」「未完成页及原因」，可附需要主 Agent 关注的页号。正文内容以落盘文件为准。组装、校验和发布由主 Agent 执行。

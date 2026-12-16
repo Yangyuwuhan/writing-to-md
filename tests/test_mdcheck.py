@@ -1,0 +1,92 @@
+"""Markdown and HTML table validation"""
+from __future__ import annotations
+
+import json
+
+from smoke_support import assemble_and_check, check, fixture, ingest, run, write_fragment
+
+
+def check_forbidden_syntax() -> None:
+    with fixture() as (root, scans):
+        forbidden = ingest(root, scans, "检查")
+        write_fragment(
+            forbidden,
+            1,
+            """## 课堂笔记
+
+脚注[^1]
+
+[^1]: 说明。
+
+```mermaid
+graph TD; A-->B
+```
+
+\\begin{tikzpicture}
+\\draw (0,0)--(1,1);
+\\end{tikzpicture}
+
++---+---+
+| a | b |
++---+---+
+
+<span style="color:#C00000"><span style="color:#1F6FEB">x</span></span>
+
+<style>body{color:red}</style>
+""",
+        )
+        write_fragment(forbidden, 2, "## 第二页")
+        run("assemble.py", "--work", str(forbidden), "--title", "检查")
+        result = run("mdcheck.py", "--work", str(forbidden), expect=1)
+        report = json.loads((forbidden / "checks" / "mdcheck.json").read_text(encoding="utf-8"))
+        codes = {error["code"] for error in report["errors"]}
+        check({"mermaid", "tikz", "grid-table", "nested-span", "html-tag"} <= codes, f"missing forbidden codes: {codes}")
+
+
+def check_html_tables() -> None:
+    with fixture() as (root, scans):
+        tables = ingest(root, scans, "合并表格")
+        table = """<table>
+  <thead>
+    <tr><th rowspan="2">类别</th><th colspan="2">参数</th></tr>
+    <tr><th>位置</th><th>尺度</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="2">正态分布</td><td>$x&lt;1$</td><td>条件<br />补充</td></tr>
+    <tr><td colspan="2"><span style="color:#C00000">范围</span></td></tr>
+  </tbody>
+</table>"""
+        write_fragment(tables, 1, table)
+        write_fragment(tables, 2, "<table><tr><td>无表头</td></tr></table>")
+        assemble_and_check(tables)
+        run("finalize.py", "--work", str(tables))
+        check(table in (tables / "final" / "note.md").read_text(encoding="utf-8"), "HTML table changed on release")
+
+        invalid_tables = {
+            "overlap": '<table><tr><td>A</td><td rowspan="2">B</td></tr><tr><td colspan="2">C</td></tr></table>',
+            "width": "<table><tr><td>A</td><td>B</td></tr><tr><td>C</td></tr></table>",
+            "row-group": '<table><thead><tr><th rowspan="2">A</th></tr></thead><tbody><tr><td>B</td></tr></tbody></table>',
+            "zero-span": '<table><tr><td colspan="0">A</td></tr></table>',
+            "duplicate-attribute": '<table><tr><td colspan="1" colspan="2">A</td></tr></table>',
+            "unsupported-attribute": '<table><tr><td style="color:red">A</td></tr></table>',
+            "raw-html-in-code-span": "<table><tr><td>`<iframe></iframe>`</td></tr></table>",
+            "invalid-nesting": "<table><tbody><td>A</td></tbody></table>",
+            "cross-page": "<table><tr><td>A</td></tr>\n<!-- page:2 -->\n<tr><td>B</td></tr></table>",
+        }
+        for label, invalid in invalid_tables.items():
+            (tables / "draft" / "note.md").write_text(
+                f"<!-- page:1 -->\n\n{invalid}\n\n<!-- page:2 -->\n", encoding="utf-8", newline="\n"
+            )
+            run("mdcheck.py", "--work", str(tables), expect=1)
+            report = json.loads((tables / "checks" / "mdcheck.json").read_text(encoding="utf-8"))
+            check("html-table" in {item["code"] for item in report["errors"]}, f"missed invalid HTML table: {label}")
+
+
+def main() -> None:
+    check_forbidden_syntax()
+    check_html_tables()
+    print("ok: Markdown and HTML table validation")
+
+
+if __name__ == "__main__":
+    main()

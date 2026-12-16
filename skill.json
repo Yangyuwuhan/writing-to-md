@@ -2,32 +2,48 @@
   "name": "writing-to-md",
   "files": {
     "SKILL.md": {
-      "sha256": "a672b629c10e8e5616ec3e780acf6e3285fcae91ac6f762066f49759603b65b1",
-      "size": 2472
+      "sha256": "0f92688d7b7bfe91488ac402d794a5c42712e32a4d0fba48416f2736d98b7357",
+      "size": 2521
+    },
+    "assets/modules.json": {
+      "sha256": "93bbc91673ed43bf23c8fbb5528aafe4cb92114f622478d499a85cde5435b6e5",
+      "size": 7371
     },
     "assets/selftest.png": {
       "sha256": "554ac34c981f63d059b1d7eab8413b74ffd3c549fbf03f499868dbeb08eb9cd0",
       "size": 12266
     },
     "install.ps1": {
-      "sha256": "a828526a63959000975b88bd71cda983500bd1cc8cc9e27fe7bead19b3abaf0e",
-      "size": 221
+      "sha256": "74790832c0db18fa2eb8800d032c08b90834427fc071ed2fc4edc039f6810c4e",
+      "size": 523
     },
     "install.sh": {
-      "sha256": "3c9683a36ae45754cde252f6a177d3faff0f25e373622cc9cce2ae79c6861211",
-      "size": 1186
+      "sha256": "3d99d98e4d11b2b2b966cd8957e62bda8c8500844e91bc215d81e8652c0321ae",
+      "size": 1075
+    },
+    "references/modules.md": {
+      "sha256": "5112062ea5dded41b84dd31e01f2fcb07f73fc7f6f1c5e284e0bc4a111c19599",
+      "size": 3495
     },
     "references/operations.md": {
-      "sha256": "cccd9ac0a3855a0fb20f27e5eb37a3452b4a875bc5ed3c4a3908060f5fd02040",
-      "size": 4807
+      "sha256": "7be9d9be4a86ffc19062041b39a64b74b5fdb83da5d93f37074cda1dbc5e6c7e",
+      "size": 5038
     },
     "references/output-spec.md": {
-      "sha256": "cd7d8ed1a267e1d511ddc6081448a75685e903986a00ff94373a863879fe2d59",
-      "size": 7286
+      "sha256": "c22ed758b536d5dff2aa5a1ba3b0cfde403582f152d0124b819f0d824b26cfae",
+      "size": 7561
     },
     "references/prompts/recognize.md": {
-      "sha256": "0d05a89013c41a0f74b8cbad4bd7827d3e4ef82bc2154b43591a9643cb7c11e2",
-      "size": 2674
+      "sha256": "3548893ddd7fd92d77d33af2d741e05ded270cb6d9bbc5509ed85c34eb65a8e6",
+      "size": 2782
+    },
+    "references/styles.md": {
+      "sha256": "bb7fb0906334dcd6494f65921f690d209d048360650304194f1a1633644a08c2",
+      "size": 5011
+    },
+    "references/testing.md": {
+      "sha256": "b982b0915ab5551f491f7ded75318f0ee934373f57eb4c6cfc792eaae678ca6e",
+      "size": 3660
     },
     "references/troubleshooting.md": {
       "sha256": "ed43f5d367a6b630d79a1507b46c8f36824bd7f80eea405f7c38039ed2865f0f",
@@ -38,12 +54,12 @@
       "size": 29
     },
     "scripts/assemble.py": {
-      "sha256": "992930d345833e9e32596cc00b5b49a1082774b0275725e9bfea218b5ed52ced",
-      "size": 8080
+      "sha256": "32b2a9df1fa27646fa4300276a31102b6dae90237de4ce07917b7d2141561169",
+      "size": 8858
     },
     "scripts/build_skill_manifest.py": {
-      "sha256": "932690483d3059414360220fbb6d683b8769701eec79e6d8159c88ab4411358e",
-      "size": 3090
+      "sha256": "19fa84884cb64a0a7b11116478d50ba3d1cbc3cf2e02c50c16ca2aba2bc4406b",
+      "size": 3312
     },
     "scripts/bundle.py": {
       "sha256": "ff8c0bd97c4e37a2354bb21da69f9fe66517f601c8e77976b883464f74562619",
@@ -62,8 +78,12 @@
       "size": 8695
     },
     "scripts/finalize.py": {
-      "sha256": "e8e139c51ddddb81c62d663ac92bf98da77dd2f5a106b2b29b68b7ccfc796b5a",
-      "size": 8903
+      "sha256": "6f6cf66f455e8cd31ffa46ec37be2fd5b0d8e2c47c5fb8d127181afe28df6e50",
+      "size": 9098
+    },
+    "scripts/flow.py": {
+      "sha256": "995b17b95c9889a0339ed44a30a1d096302fbfdf5635e5559b8ce125b7d92414",
+      "size": 13598
     },
     "scripts/html_tables.py": {
       "sha256": "6a300d3ec01880372b3cc6e9267cf8531f08b6e5b1326890c83fd076e2292eb4",
@@ -77,6 +97,10 @@
       "sha256": "e4e6b3307f0ed3b103d3a5b171473534dbef2cd10713141cd498ee3eda1b42b5",
       "size": 9249
     },
+    "scripts/math_tables.py": {
+      "sha256": "c273d1144be7e77312b7884d6d7767209e4efd8d7431fcc075f36e84c3061c25",
+      "size": 2900
+    },
     "scripts/mdcheck.py": {
       "sha256": "3daaa7d2ef1b1691edee2c1bf274b7e6d142785fba81b6b3f1d3cbbd59c4a1d8",
       "size": 13396
@@ -84,6 +108,146 @@
     "scripts/package.py": {
       "sha256": "912af2f41092dbab7ccb66240be9ac9e4d9b00e14337956c3b79e4acb65754f5",
       "size": 15929
+    },
+    "scripts/rulebook.py": {
+      "sha256": "e5d32b9a0b71e3655510164b17edd2b3b3597ba3212145876f01fca9a9f9b91a",
+      "size": 7086
+    },
+    "scripts/rules.py": {
+      "sha256": "1e69574e23a09d6aa69d671b4fcaf63afbc1e916057d6b9315670655e6dd27ef",
+      "size": 5523
+    },
+    "scripts/studio.py": {
+      "sha256": "62ff190c7d50546d432bf89fd0cf3a8fda7efeb2454cf735a0a9fe7fc0dff89e",
+      "size": 4185
+    },
+    "scripts/styles.py": {
+      "sha256": "d48b06b5d76d4e49edf2b9e7ddf11098a004f21efe1f10f4ca716880cb020f7f",
+      "size": 7239
+    },
+    "studio/app.js": {
+      "sha256": "6b7376dd8617f70bfe5b70f6ca0bc8949ff34ed1ae221a05f415d519d7f52b6a",
+      "size": 35374
+    },
+    "studio/deps/dompurify-3.5.1-LICENSE.txt": {
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "size": 16726
+    },
+    "studio/deps/fonts/KaTeX_AMS-Regular.woff2": {
+      "sha256": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
+      "size": 28076
+    },
+    "studio/deps/fonts/KaTeX_Caligraphic-Bold.woff2": {
+      "sha256": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",
+      "size": 6912
+    },
+    "studio/deps/fonts/KaTeX_Caligraphic-Regular.woff2": {
+      "sha256": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b",
+      "size": 6908
+    },
+    "studio/deps/fonts/KaTeX_Fraktur-Bold.woff2": {
+      "sha256": "74444efd593c005e3f4573b44524704c0af0a937fe911cca9e94068d0d140d3f",
+      "size": 11348
+    },
+    "studio/deps/fonts/KaTeX_Fraktur-Regular.woff2": {
+      "sha256": "51814d270d06ff0255dba0799994fa4d8c84d11f09951d47595f4abb1f3602dc",
+      "size": 11316
+    },
+    "studio/deps/fonts/KaTeX_Main-Bold.woff2": {
+      "sha256": "0f60d1b897938ec918c8ce073092411baf9438f6739465693ff18b0f9d20b021",
+      "size": 25324
+    },
+    "studio/deps/fonts/KaTeX_Main-BoldItalic.woff2": {
+      "sha256": "99cd42a3c072d918f2f44984a807cf7aa16e13545fd0875fc07c6c65f99e715b",
+      "size": 16780
+    },
+    "studio/deps/fonts/KaTeX_Main-Italic.woff2": {
+      "sha256": "97479ca6cce906abc961ecac96faa5f9ca2e61b8e7670d475826bcdee9a7c267",
+      "size": 16988
+    },
+    "studio/deps/fonts/KaTeX_Main-Regular.woff2": {
+      "sha256": "c2342cd8b869e01752a9321dc17213fc40d4d04c79688c1d43f2cf316abd7866",
+      "size": 26272
+    },
+    "studio/deps/fonts/KaTeX_Math-BoldItalic.woff2": {
+      "sha256": "dc47344dbb6cb5b655c8460d561f4df5f501b90c804ad3c6cec65fe322351ab1",
+      "size": 16400
+    },
+    "studio/deps/fonts/KaTeX_Math-Italic.woff2": {
+      "sha256": "7af58c5ec8f132a2ddde9027c6d7814decce4d3b822a11192a42a20e2e973264",
+      "size": 16440
+    },
+    "studio/deps/fonts/KaTeX_SansSerif-Bold.woff2": {
+      "sha256": "e99ae51144bf1232efcc1bfe5add36262c6866b0faab24fa75740e1b98577a62",
+      "size": 12216
+    },
+    "studio/deps/fonts/KaTeX_SansSerif-Italic.woff2": {
+      "sha256": "00b26ac825e2095056396e0553b8ac26d3f8ad158c3826e28b4c45b385c4714a",
+      "size": 12028
+    },
+    "studio/deps/fonts/KaTeX_SansSerif-Regular.woff2": {
+      "sha256": "68e8c73ef42afd3ccec58bf0fba302cce448938e7fc020a5e31f8a952eee1342",
+      "size": 10344
+    },
+    "studio/deps/fonts/KaTeX_Script-Regular.woff2": {
+      "sha256": "036d4e95149b69ff9bcc0cd55771efeb25ffa3947293e69acd78d5ac328c684b",
+      "size": 9644
+    },
+    "studio/deps/fonts/KaTeX_Size1-Regular.woff2": {
+      "sha256": "6b47c40166b6dbe21a5dfca7718413f2147fd2399be1ba605d8ad39cedf25dfe",
+      "size": 5468
+    },
+    "studio/deps/fonts/KaTeX_Size2-Regular.woff2": {
+      "sha256": "d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd",
+      "size": 5208
+    },
+    "studio/deps/fonts/KaTeX_Size3-Regular.woff2": {
+      "sha256": "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995",
+      "size": 3624
+    },
+    "studio/deps/fonts/KaTeX_Size4-Regular.woff2": {
+      "sha256": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0",
+      "size": 4928
+    },
+    "studio/deps/fonts/KaTeX_Typewriter-Regular.woff2": {
+      "sha256": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b",
+      "size": 13568
+    },
+    "studio/deps/katex-0.19.1-LICENSE.txt": {
+      "sha256": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3",
+      "size": 1107
+    },
+    "studio/deps/katex.min.css": {
+      "sha256": "00e0b094171b07f58422075f469b4feac2b2f7bce1aeec943c08da4d697f4dcf",
+      "size": 24793
+    },
+    "studio/deps/katex.min.js": {
+      "sha256": "fa140498b8cfc8302cbe5e7cb1bdbc1f952bc38b3fa258ede09e73edbf9a74bc",
+      "size": 273081
+    },
+    "studio/deps/marked-18.4.2-LICENSE.txt": {
+      "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c",
+      "size": 2942
+    },
+    "studio/deps/marked.umd.js": {
+      "sha256": "ea991c98719f156fce04f95081916679f274f1e5c54ae37f33df69daf162b70e",
+      "size": 62916
+    },
+    "studio/deps/purify.min.js": {
+      "sha256": "a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64",
+      "size": 31296
+    },
+    "studio/graph.svg": {
+      "sha256": "f89f3b046d5ad3fe9d34daa040db36cfb322226fd0b30522d747552b4f65099d",
+      "size": 386
+    },
+    "studio/index.html": {
+      "sha256": "901c697f994b528920b8993eb06677974b72b108280e2493529a07c1f5a9c942",
+      "size": 6577
+    },
+    "studio/style.css": {
+      "sha256": "4cba77025cd5415ace0145421273e10b4017600074ea76b047adf850281edc31",
+      "size": 17174
     }
   },
   "selftest": {

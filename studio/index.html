@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>写页 · 转录样式工作室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23235546'/%3E%3Ctext x='5' y='24' fill='white' font-size='22'%3E写%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="deps/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="deps/marked.umd.js"></script>
+  <script defer src="deps/purify.min.js"></script>
+  <script defer src="deps/katex.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/" aria-label="写页工作室主页"><span class="logo" aria-hidden="true">写</span><span>写页 <span class="brand-divider"></span><small>样式工作室</small></span></a>
+      <span class="connection" id="status"><span class="status-dot" aria-hidden="true"></span><span id="status-text">启动中</span></span>
+      <div class="header-actions">
+        <button id="theme" class="button quiet theme-button" type="button" aria-pressed="false" title="切换深色模式"><span aria-hidden="true">◐</span><span id="theme-label">深色</span></button>
+        <button id="load" class="button quiet" type="button" disabled>导入</button>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+        <button id="save" class="button quiet" type="button" disabled>另存规则</button>
+        <button id="export" class="button primary" type="button" disabled>导出规则 <span aria-hidden="true">↓</span></button>
+        <button id="apply" class="button primary" type="button" hidden disabled>应用到项目</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="workspace-heading">
+      <div>
+        <h1>转录样式<span>工作室</span></h1>
+        <p>选择规则、组合模块，预览手写稿的 Markdown 排版。</p>
+      </div>
+      <div class="preset-control">
+        <label for="profiles">排版规则</label>
+        <select id="profiles" disabled><option>正在读取规则…</option></select>
+        <button id="remove" class="button quiet danger" type="button" hidden>删除本地规则</button>
+      </div>
+    </div>
+
+    <div class="workspace-grid">
+      <aside class="card library" aria-labelledby="library-title">
+        <div class="library-heading">
+          <h2 id="library-title">模块库</h2>
+          <span id="rule-count" class="rule-count" aria-label="已启用模块数">—</span>
+        </div>
+        <nav id="nav" aria-label="排版模块"></nav>
+        <button id="add" class="button add-rule" type="button" disabled><span aria-hidden="true">＋</span> 新建模块</button>
+      </aside>
+
+      <section class="card inspector" aria-labelledby="title">
+        <div class="inspector-heading">
+          <div id="inspector-group" class="section-label">全局设置</div>
+          <h2 id="title">基础排版</h2>
+          <p id="intro">这些设置应用于整份转录稿。</p>
+        </div>
+        <div id="panel" class="inspector-fields"></div>
+      </section>
+
+      <section class="card preview-panel" aria-labelledby="preview-title">
+        <div class="preview-heading">
+          <div>
+            <h2 id="preview-title">实时预览</h2>
+            <div id="render-state" class="render-state" role="status">等待工作室启动</div>
+          </div>
+          <div class="sample-control">
+            <label for="sample">示例</label>
+            <select id="sample" disabled><option>正在读取示例…</option></select>
+          </div>
+        </div>
+        <div class="preview-toolbar">
+          <div id="tabs" role="tablist" aria-label="预览视图">
+            <button id="tab-preview" type="button" role="tab" data-view="preview" aria-selected="true" aria-controls="read-view">阅读</button>
+            <button id="tab-source" type="button" role="tab" data-view="source" aria-selected="false" aria-controls="source-view" tabindex="-1">编辑源稿</button>
+            <button id="tab-code" type="button" role="tab" data-view="code" aria-selected="false" aria-controls="code-view" tabindex="-1">Markdown</button>
+          </div>
+          <button id="download" class="button quiet" type="button" disabled>下载 .md <span aria-hidden="true">↓</span></button>
+        </div>
+        <div id="diagnostics" class="diagnostics" hidden>
+          <details id="diagnostic-details">
+            <summary id="diagnostic-title">排版提示</summary>
+            <ul id="diagnostic-list"></ul>
+          </details>
+        </div>
+        <div id="sheet" class="paper-surface">
+          <div id="read-view" role="tabpanel" aria-labelledby="tab-preview" tabindex="0">
+            <div id="preview" class="document-preview"></div>
+          </div>
+          <div id="source-view" role="tabpanel" aria-labelledby="tab-source" hidden>
+            <div class="source-controls">
+              <label for="source">示例源稿</label>
+              <button id="restore-sample" class="button quiet" type="button" disabled>恢复示例</button>
+            </div>
+            <textarea id="source" placeholder="在这里输入 Markdown 和识别标记" spellcheck="false" disabled></textarea>
+            <div class="source-preview-label">排版预览</div>
+            <div id="live-preview" class="document-preview live-document" tabindex="0"></div>
+          </div>
+          <div id="code-view" role="tabpanel" aria-labelledby="tab-code" hidden>
+            <div class="source-controls"><span>Markdown 源码</span><button id="copy" class="button quiet" type="button" disabled>复制</button></div>
+            <pre id="code" tabindex="0"></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="dialog-form">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-content"></div>
+      <p id="dialog-error" class="dialog-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="dialog-cancel" class="button quiet" type="button">取消</button>
+        <button id="dialog-submit" class="button primary" type="submit">确认</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

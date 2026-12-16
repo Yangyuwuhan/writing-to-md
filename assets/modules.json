@@ -1,0 +1,191 @@
+{
+  "question": {
+    "title": "题目",
+    "group": "笔记",
+    "cue": "原稿已有题号或明确题干，保留分问顺序",
+    "parent": "",
+    "example": "<!-- wtm:question 例 3 -->\n求 $f(x)=x^2$ 在 $x=3$ 处的导数。\n\n<!-- wtm:solution 解 -->\n$$\n\\begin{aligned}\nf'(x)&=2x\\\\\nf'(3)&=6\n\\end{aligned}\n$$\n<!-- /wtm:solution -->\n\n<!-- wtm:note 注意 -->\n<!-- ink:red -->先求导，再代入 $x=3$。<!-- /ink -->\n<!-- /wtm:note -->\n<!-- /wtm:question -->"
+  },
+  "solution": {
+    "title": "解答",
+    "group": "笔记",
+    "cue": "原文实有的解或答案。空白不补",
+    "parent": "",
+    "example": "<!-- wtm:solution 解 -->\n由定义得 $f'(x)=2x$。\n<!-- /wtm:solution -->"
+  },
+  "annotation": {
+    "title": "提示",
+    "group": "通用",
+    "cue": "独立提示，保持原标签",
+    "parent": "",
+    "example": "<!-- wtm:annotation 提示 -->\n不要漏掉脚注中的单位。\n<!-- /wtm:annotation -->"
+  },
+  "note": {
+    "title": "注意",
+    "group": "通用",
+    "cue": "原稿单列的注意事项",
+    "parent": "annotation",
+    "example": "<!-- wtm:note 注意 -->\n<!-- ink:red -->当 $x=0$ 时不可约去 $x$。<!-- /ink -->\n<!-- /wtm:note -->"
+  },
+  "supplement": {
+    "title": "补充",
+    "group": "通用",
+    "cue": "与原段落相关的追加说明",
+    "parent": "annotation",
+    "example": "<!-- wtm:supplement 补充 -->\n蓝色曲线对应第二次测量。\n<!-- /wtm:supplement -->"
+  },
+  "summary": {
+    "title": "总结",
+    "group": "通用",
+    "cue": "仅限原稿已有的小结",
+    "parent": "annotation",
+    "example": "<!-- wtm:summary 小结 -->\n- 先列出条件\n- 再确定适用范围\n<!-- /wtm:summary -->"
+  },
+  "figure": {
+    "title": "图像与图注",
+    "group": "通用",
+    "cue": "裁图及原稿图注，保留图号和相对引用",
+    "parent": "",
+    "example": "<!-- wtm:figure 图 1 -->\n![图 p1-1](figures/page-001-figure-1.png)\n\n抛物线 $y=x^2$ 与切线。\n<!-- /wtm:figure -->"
+  },
+  "definition": {
+    "title": "定义",
+    "group": "笔记",
+    "cue": "明确标出的定义",
+    "parent": "",
+    "example": "<!-- wtm:definition 定义 1 -->\n若 $f(-x)=f(x)$，则称 $f$ 为偶函数。\n<!-- /wtm:definition -->"
+  },
+  "proof": {
+    "title": "证明",
+    "group": "笔记",
+    "cue": "已有的论证和推导，不补步骤",
+    "parent": "",
+    "example": "<!-- wtm:proof 证明 -->\n$f(-x)=(-x)^2=x^2=f(x)$。\n<!-- /wtm:proof -->"
+  },
+  "theorem": {
+    "title": "定理",
+    "group": "笔记",
+    "cue": "定理或性质及其随附证明",
+    "parent": "",
+    "example": "<!-- wtm:theorem 性质 -->\n若 $f(x)=x^2$，则 $f$ 为偶函数。\n\n<!-- wtm:proof 证明 -->\n$f(-x)=(-x)^2=x^2=f(x)$。\n<!-- /wtm:proof -->\n<!-- /wtm:theorem -->"
+  },
+  "pitfall": {
+    "title": "易错点",
+    "group": "笔记",
+    "cue": "原文明确标记易错处",
+    "parent": "annotation",
+    "example": "<!-- wtm:pitfall 易错 -->\n原式中的负号在括号外。\n<!-- /wtm:pitfall -->"
+  },
+  "meeting": {
+    "title": "会议记录",
+    "group": "办公",
+    "cue": "保留会议标题、议程与实际发言顺序",
+    "parent": "",
+    "example": "<!-- wtm:meeting 周三评审 -->\n周三 14:30 · 二楼小会议室\n\n<!-- wtm:decision 决议 -->\n首批印 30 份样册。\n<!-- /wtm:decision -->\n\n<!-- wtm:action 后续 -->\n- 周四前核对页码\n- 小林联系印厂\n<!-- /wtm:action -->\n<!-- /wtm:meeting -->"
+  },
+  "decision": {
+    "title": "决议",
+    "group": "办公",
+    "cue": "仅记录已有结论，不把提议升级为决定",
+    "parent": "",
+    "example": "<!-- wtm:decision 决定 -->\n封面改为哑光，内页不变。\n<!-- /wtm:decision -->"
+  },
+  "action": {
+    "title": "行动项",
+    "group": "办公",
+    "cue": "已有任务、责任人、期限原样照录",
+    "parent": "",
+    "example": "<!-- wtm:action 后续事项 -->\n- 阿言，周三前交校样\n- 待确认纸张克重\n<!-- /wtm:action -->"
+  },
+  "agenda": {
+    "title": "议程",
+    "group": "办公",
+    "cue": "原稿已有的议程或议题",
+    "parent": "",
+    "example": "<!-- wtm:agenda 议程 -->\n1. 核对本期预算\n2. 讨论上线时间\n<!-- /wtm:agenda -->"
+  },
+  "speaker": {
+    "title": "发言",
+    "group": "办公",
+    "cue": "保留原稿署名与发言",
+    "parent": "",
+    "example": "<!-- wtm:speaker 小林 -->\n能不能在下周二之前拿到第二版？\n<!-- /wtm:speaker -->"
+  },
+  "date": {
+    "title": "日期",
+    "group": "日记",
+    "cue": "原稿日期或天气，保留原有写法",
+    "parent": "",
+    "example": "<!-- wtm:date 六月十二日 -->\n星期五，午后放晴。\n<!-- /wtm:date -->"
+  },
+  "mood": {
+    "title": "心情",
+    "group": "日记",
+    "cue": "仅原稿明确写出的心情，不推断情绪",
+    "parent": "annotation",
+    "example": "<!-- wtm:mood 心情 -->\n紧张，后来松了口气。\n<!-- /wtm:mood -->"
+  },
+  "journal": {
+    "title": "日记条目",
+    "group": "日记",
+    "cue": "按日期或时间划分的条目",
+    "parent": "",
+    "example": "<!-- wtm:journal 6 月 12 日 · 晴 -->\n下午绕着湖边走了一段。树影落在水面上，风一吹就散了。\n\n<!-- wtm:mood 心情 -->\n紧张，后来松了口气。\n<!-- /wtm:mood -->\n<!-- /wtm:journal -->"
+  },
+  "reflection": {
+    "title": "回顾",
+    "group": "日记",
+    "cue": "原稿中的感想与复盘",
+    "parent": "",
+    "example": "<!-- wtm:reflection 睡前记 -->\n明天想把散步的路线画下来。\n<!-- /wtm:reflection -->"
+  },
+  "excerpt": {
+    "title": "摘录",
+    "group": "杂记",
+    "cue": "逐字摘录，原稿有出处才保留",
+    "parent": "",
+    "example": "<!-- wtm:excerpt 摘录 -->\n行到水穷处，坐看云起时。\n<!-- /wtm:excerpt -->"
+  },
+  "idea": {
+    "title": "灵感",
+    "group": "杂记",
+    "cue": "明确标出的点子或想法",
+    "parent": "",
+    "example": "<!-- wtm:idea 灵感 -->\n把窗外的树影做成一组书签。\n<!-- /wtm:idea -->"
+  },
+  "aside": {
+    "title": "旁注",
+    "group": "杂记",
+    "cue": "原文旁注，归属存疑时另做注释",
+    "parent": "annotation",
+    "example": "<!-- wtm:aside 边注 -->\n再对照上一页的标记。\n<!-- /wtm:aside -->"
+  },
+  "source": {
+    "title": "出处",
+    "group": "杂记",
+    "cue": "原稿中的书名、作者及页码",
+    "parent": "",
+    "example": "<!-- wtm:source 出处 -->\n《沿河散记》· 第 18 页\n<!-- /wtm:source -->"
+  },
+  "memo": {
+    "title": "便签",
+    "group": "记事本",
+    "cue": "短记事，保留时间及顺序",
+    "parent": "",
+    "example": "<!-- wtm:memo 周五出门 -->\n去图书馆还书，沿路取件。\n<!-- /wtm:memo -->"
+  },
+  "checklist": {
+    "title": "清单",
+    "group": "记事本",
+    "cue": "仅对明确的勾选状态使用 Markdown 复选框",
+    "parent": "",
+    "example": "<!-- wtm:checklist 出发前 -->\n- [x] 归还借书\n- [ ] 带上票据\n- [ ] 取干洗\n<!-- /wtm:checklist -->"
+  },
+  "reminder": {
+    "title": "提醒",
+    "group": "记事本",
+    "cue": "原文中的提醒，保留原时间措辞",
+    "parent": "annotation",
+    "example": "<!-- wtm:reminder 提醒 -->\n明早 8:20 到站。\n<!-- /wtm:reminder -->"
+  }
+}

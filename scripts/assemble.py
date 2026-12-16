@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
+import styles
 
 FRAGMENT_RE = re.compile(r"page-(\d{3,})\.md")
 MARKER_RE = re.compile(r"<!--\s*page:\s*(\d+)\s*-->")
@@ -95,6 +96,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True)
     ap.add_argument("--title", default=None)
+    ap.add_argument("--style", type=Path, help="override project style.json for this build")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
 
@@ -140,6 +142,18 @@ def main() -> None:
             parts.append("unexpected pages: " + ", ".join(str(page) for page in extra))
         hwlib.fail("; ".join(parts))
 
+    config = args.style or work / "style.json"
+    notices = []
+    context = str(config)
+    try:
+        style = styles.profile(json.loads(config.read_text(encoding="utf-8-sig")) if args.style or config.exists() else {})
+        for page, fragment in fragments.items():
+            context = f"page {page}"
+            fragment["body"], hints = styles.render(fragment["body"], style)
+            notices.extend(f"p{page} {hint}" for hint in hints)
+    except (OSError, ValueError) as exc:
+        hwlib.fail(f"style / {context}: {exc}")
+
     draft = work / hwlib.DIRS["draft"]
     draft.mkdir(parents=True, exist_ok=True)
     checks = work / hwlib.DIRS["checks"]
@@ -150,7 +164,7 @@ def main() -> None:
     if note.exists() and not args.force:
         hwlib.fail(f"{note} already exists; use --force to regenerate (a backup is kept)")
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     if note.exists() or manifest_path.exists():
         backup = draft / "backups" / stamp
         backup.mkdir(parents=True, exist_ok=True)
@@ -168,6 +182,7 @@ def main() -> None:
         page_texts.append(page_text)
     markdown = "\n\n".join(page_texts) + "\n"
     hwlib.write_text(note, markdown)
+    hwlib.write_json(checks / "style.json", {"profile": style, "warnings": notices})
 
     questions: list[dict] = []
     for fragment in ordered:
@@ -199,6 +214,7 @@ def main() -> None:
                 "draft": str(note),
                 "pages": len(expected),
                 "questions": len(questions),
+                "style_warnings": notices,
             },
             ensure_ascii=False,
         )
