@@ -8,6 +8,8 @@ from pathlib import Path
 
 
 GROUPS = (
+    "test_document.py",
+    "test_json_flow.py",
     "test_rules.py",
     "test_scenarios.py",
     "test_commands.py",

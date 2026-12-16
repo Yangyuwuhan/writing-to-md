@@ -1,0 +1,256 @@
+"""Compact JSON page -> Markdown. No image IO until materialize() is called."""
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import re
+
+import hwlib
+from math_tables import format_rows
+import rulebook
+import styles
+
+VERSION = 1
+BASE = ("text", "heading", "math", "table", "image")
+META = ("label", "ink", "doubt", "old")
+RESERVED = {*BASE, *META, "level"}
+RAW = re.compile(r"<!--|-->|<\s*/?(?:span|table|br|font)\b|!\[.*?\]\(|\\wtmInk\b", re.I)
+PIPE = re.compile(r"(?m)^\s*\|?\s*:?-{3,}:?\s*\|")
+CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\ud800-\udfff]")
+NUMBER = re.compile(r"^(\d+)\.(?=\s|$)")
+
+
+def key_for(key):
+    # Leave v2 custom IDs usable even if a later structural field has the same name.
+    return "@" + key if key in RESERVED else key
+
+
+def parse(raw):
+    def unique(pairs):
+        values = {}
+        for key, value in pairs:
+            if key in values:
+                raise ValueError(f"重复键 {key}，请将同类块分成两个对象")
+            values[key] = value
+        return values
+
+    def invalid(token):
+        raise ValueError(f"非法数字 {token}")
+
+    try:
+        return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"JSON 第 {exc.lineno} 行第 {exc.colno} 列 {exc.msg}，LaTeX 反斜线要双写") from exc
+    except RecursionError as exc:
+        raise ValueError("JSON 嵌套过深") from exc
+
+
+def require(test, path, message):
+    if not test:
+        raise ValueError(f"{path} · {message}")
+
+
+def string(value, path, *, empty=False, lines=False):
+    require(isinstance(value, str) and (empty or value.strip()), path, "需要文字")
+    require(not CONTROL.search(value), path, "存在控制字符，检查 LaTeX 反斜线是否双写")
+    require(lines or "\n" not in value, path, "请拆为独立块，检查 \\n 是否应写为 \\\\n")
+    require(not RAW.search(value), path, "请用 JSON 属性、table 或 image 表达结构，勿嵌入 HTML 或图片路径")
+    return value
+
+
+def color_of(obj, path, inherited=None):
+    if "ink" not in obj:
+        return inherited
+    color = obj["ink"]
+    require(isinstance(color, str) and color in styles.INK, path+".ink", "可选 " + "/".join(styles.INK))
+    return color
+
+
+def read_page(path, page):
+    obj = parse(path.read_text(encoding="utf-8-sig"))
+    return validate_saved(obj, page, path.name)
+
+
+def validate_saved(obj, page, name):
+    require(isinstance(obj, dict) and set(obj) == {"version", "page", "blocks", "confidence"},
+            name, "逐页文档须有 version、page、blocks、confidence")
+    require(type(obj["version"]) is int and obj["version"] == VERSION, name, "不支持的文档版本")
+    require(type(obj["page"]) is int and 0 < obj["page"] == page, name, "页号不符")
+    value = obj["confidence"]
+    require(value is None or (type(value) in (int, float) and 0 <= value <= 1), name, "置信度无效")
+    return obj
+
+
+class Page:
+    def __init__(self, blocks, style, page=1):
+        self.page = page
+        self.style = style
+        self.warnings = []
+        self.wrap, self.inks, self.math_color, self.warn = styles.formatters(style, self.warnings)
+        self.modules = {key_for(k): k for k in rulebook.catalog(style)}
+        self.counts = Counter()
+        self.boxes = {}
+        self.markdown = self.sequence(blocks, "blocks", None, 0)
+        if blocks and not (set(self.counts) - {"text"}):
+            self.warn("本页只有普通文字，若有题解、表格、标题或笔色，请确认是否漏标")
+
+    def sequence(self, blocks, path, ink, depth):
+        require(depth <= 12, path, "块嵌套超过 12 层")
+        require(isinstance(blocks, list) and (blocks or depth == 0), path, "需要块数组，空白页用 []")
+        return "\n\n".join(self.block(item, f"{path}[{n}]", ink, depth)
+                           for n, item in enumerate(blocks))
+
+    def inline(self, data, path, ink, *, cell=False):
+        if isinstance(data, list):
+            require(data, path, "行内片段不能为空")
+            return "".join(self.piece(p, f"{path}[{i}]", ink, cell) for i, p in enumerate(data))
+        return self.piece(data, path, ink, cell)
+
+    def piece(self, value, path, ink, cell):
+        if isinstance(value, dict):
+            require("text" in value and set(value) <= {"text", "ink"}, path, "行内对象用 text、ink")
+            ink = color_of(value, path, ink)
+            value = value["text"]
+        text = string(value, path, empty=cell or isinstance(value, str) and value.isspace())
+        require(not PIPE.search(text), path, "表格请使用 table 二维数组")
+        require("$$" not in text or (cell and re.fullmatch(r"\$\$[^$]+\$\$", text)), path,
+                "独立公式请使用 math，行内公式使用 $...$")
+        visible = hwlib.mask_code(text)
+        require(len(re.findall(r"(?<!\\)\$", visible)) % 2 == 0, path, "行内公式未闭合")
+        if not ink or not text.strip():
+            return text
+        self.counts["ink"] += 1
+        marked = f"<!-- ink:{ink} -->{text}<!-- /ink -->"
+        try:
+            return self.inks(marked, marked, self.page, False)
+        except ValueError as exc:
+            raise ValueError(f"{path} · {exc}") from exc
+
+    def equation(self, value, path, ink):
+        pieces = value if isinstance(value, list) else [value]
+        require(pieces, path, "公式不可为空")
+        parts = []
+        for i, piece in enumerate(pieces):
+            p = f"{path}[{i}]" if isinstance(value, list) else path
+            color = ink
+            if isinstance(piece, dict):
+                require("text" in piece and set(piece) <= {"text", "ink"}, p, "局部着色用 text、ink")
+                color = color_of(piece, p, ink)
+                piece = piece["text"]
+            tex = string(piece, p, lines=True)
+            require("$" not in tex, p, "math 内不用美元符号")
+            require(not re.search(r"\n(?:eq|e\b|abla|u\b|eg|ot|ewcommand|orm|atural)", tex), p,
+                    "疑似 LaTeX 被解析为换行，请双写反斜线")
+            if color:
+                self.counts["ink"] += 1
+                tex = self.math_color(color, tex)
+            parts.append(tex)
+        tex = "".join(parts)
+        balance = 0
+        for token in re.findall(r"\\.|[{}]", tex):
+            balance += (token == "{") - (token == "}")
+            require(balance >= 0, path, "公式花括号不匹配")
+        require(not balance, path, "公式花括号不匹配")
+        return "$$\n" + tex + "\n$$"
+
+    def table(self, data, path, ink):
+        require(isinstance(data, list) and len(data) >= 2, path, "表头与数据至少两行")
+        rows = []
+        for i, row in enumerate(data):
+            here = f"{path}[{i}]"
+            require(isinstance(row, list) and row, here, "需要非空单元格数组")
+            require(not rows or len(row) == len(rows[0]), here, "列数与首行不符，空格用空字符串")
+            rows.append([self.inline(cell, f"{here}[{j}]", ink, cell=True) for j, cell in enumerate(row)])
+        cfg = self.style["options"]
+        return format_rows(rows, cfg["table"], cfg["reader"], self.warn)
+
+    def image(self, box, path):
+        require(isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box)
+                and 0 <= box[0] < box[2] <= 1000 and 0 <= box[1] < box[3] <= 1000,
+                path, "裁图用 [左,上,右,下]，整数 0–1000")
+        digest = hashlib.sha256(str(box).encode()).hexdigest()[:12]
+        name = f"page-{self.page:03d}-crop-{digest}.png"
+        self.boxes[name] = box
+        return f"![图 p{self.page}-{self.counts['image']}](figures/{name})"
+
+    def block(self, item, path, inherited, depth):
+        if isinstance(item, str):
+            item = {"text": item}
+        require(isinstance(item, dict), path, "块须为字符串或单键对象")
+        keys = set(item) - set(META) - {"level"}
+        require(len(keys) == 1, path, "每块只写一个内容键，其他块放入数组")
+        key = keys.pop()
+        require(key in BASE or key in self.modules, path, f"未知模块 {key}，请运行 rules.py schema")
+        require("level" not in item or key == "heading", path, "仅 heading 可指定 level")
+        sub = path+"."+key
+        value = item[key]
+        ink = color_of(item, path, inherited)
+        self.counts[key] += 1
+        label = string(item.get("label", ""), path+".label", empty=True)
+        if not label and key in ("question", "solution", "note", "summary"):
+            self.warn(f"{path} 无 label，原稿有题号或标签时请单独记录")
+        if label:
+            label = self.inline(NUMBER.sub(r"\1\\.", label), path+".label", ink)
+        if key == "math":
+            body = self.equation(value, sub, ink)
+        elif key == "image":
+            require("ink" not in item, path, "图片保留原色，无需 ink")
+            body = self.image(value, sub)
+            body = self.wrap("figure", label, body)
+            label = ""
+        elif key == "table":
+            body = self.table(value, sub, ink)
+        elif key == "heading":
+            level = item.get("level", 2)
+            require(type(level) is int and 2 <= level <= 4, path+".level", "需为 2–4")
+            body = "#" * level + " " + self.inline(value, sub, ink)
+        elif key == "text":
+            body = self.inline(value, sub, ink)
+            require(body.strip(), sub, "空白页用 []")
+            body = NUMBER.sub(r"\1\\.", body)
+        else:
+            if isinstance(value, list):
+                body = self.sequence(value, sub, ink, depth+1)
+            else:
+                body = self.inline(value, sub, ink)
+                require(body.strip(), sub, "缺少正文")
+            body = self.wrap(self.modules[key], label, body)
+            label = ""
+        if label:
+            body = label + "\n\n" + body
+        for field, title in (("old", "原读法"), ("doubt", "存疑")):
+            if field in item:
+                note = string(item[field], path+"."+field)
+                body += f"\n\n<!-- {title}: {note} -->"
+        return body
+
+    def materialize(self, work: Path):
+        if not self.boxes:
+            return
+        from PIL import Image
+        from crop import output_path, MAX_PIXELS
+        with Image.open(work/"pages"/f"page-{self.page:03d}.png") as image:
+            for name, box in self.boxes.items():
+                target = output_path(work, "draft/figures/"+name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                x, y, right, bottom = [v * image.size[i % 2] // 1000 for i, v in enumerate(box)]
+                require(0 < (right-x)*(bottom-y) <= MAX_PIXELS, name, "裁图尺寸无效")
+                temp = target.with_suffix(".tmp")
+                try:
+                    image.crop((x, y, right, bottom)).save(temp, "PNG")
+                    temp.replace(target)
+                finally:
+                    temp.unlink(missing_ok=True)
+
+
+def preview(source, rule):
+    data = parse(source)
+    if isinstance(data, dict):
+        page = data.get("page")
+        validate_saved(data, page, "document")
+        result = Page(data["blocks"], rule, page)
+    else:
+        result = Page(data, rule)
+    if result.boxes:
+        result.warn("试排仅显示裁图引用，实际裁图在项目中生成")
+    return result.markdown, result.warnings

@@ -82,6 +82,24 @@ $P$ | $\frac14$ | $\frac12$ | $\frac14$
 }
 const sceneByPreset = {学术: 'academic', 办公: 'office', 日记: 'diary', 杂记: 'miscellany', 记事本: 'notebook'}
 const icons = {base: '≡', question: '？', solution: '∴', annotation: '❞', note: '!', supplement: '+', summary: '≔', figure: '◈', table: '▦', color: '◉'}
+const jsonExamples = {
+  equation: {
+    title: '示例 · 一元二次方程',
+    blocks: [
+      {question: '求 $x^2=4$ 的实数解。', label: '例 1'},
+      {solution: String.raw`$x=\pm 2$`, label: '解', ink: 'red'},
+      {table: [['$x$', '$x^2$'], ['$2$', '$4$'], ['$-2$', '$4$']]}
+    ]
+  },
+  derivative: {
+    title: '示例 · 导数笔记',
+    blocks: [
+      {question: '设 $f(x)=x^2$，求 $f\'(x)$。', label: '例 2'},
+      {solution: '$f\'(x)=2x$。', label: '解'},
+      {note: '求导后可代入给定的 $x$ 值。', label: '注意', ink: 'blue'}
+    ]
+  }
+}
 
 let storageAvailable = true
 function readStorage(key) {
@@ -102,6 +120,8 @@ let profile
 let selection
 let current = baseKey
 let currentSample
+let sourceFormat = 'markdown'
+let jsonEditSerial = 0
 let view = 'preview'
 let requestSerial = 0
 let renderTimer
@@ -277,6 +297,48 @@ function selectSample(id) {
 function loadSource() {
   $('source').value = workspace.sources[currentSample] ?? exampleSource(currentSample)
   $('restore-sample').disabled = !own(workspace.sources, currentSample)
+}
+
+function clearOutput() {
+  for (const id of ['preview', 'live-preview', 'code']) $(id).replaceChildren()
+  rendered = ''
+  hasRender = false
+  showDiagnostics([])
+}
+
+function setSourceFormat(format) {
+  sourceFormat = format
+  const editingJson = format === 'json'
+  $('sample-control').hidden = editingJson
+  $('markdown-editor').hidden = editingJson
+  $('json-controls').hidden = !editingJson
+  $('json-editor').hidden = !editingJson
+  clearOutput()
+  if (editingJson) setView('source')
+  scheduleRender(0)
+}
+
+function setJsonSource(source) {
+  $('json-source').value = source
+  clearOutput()
+  setView('source')
+  scheduleRender(0)
+}
+
+async function openJsonPage() {
+  const [file] = $('page-file').files
+  $('page-file').value = ''
+  if (!file) return
+  const serial = ++jsonEditSerial
+  try {
+    const source = (await file.text()).replace(/^\uFEFF/, '')
+    if (serial !== jsonEditSerial || sourceFormat !== 'json') return
+    $('json-sample').value = 'draft'
+    setJsonSource(source)
+    $('json-source').focus()
+  } catch (error) {
+    if (serial === jsonEditSerial) toast('无法读取 JSON 页 · ' + error.message)
+  }
 }
 
 function profileOptions() {
@@ -642,7 +704,7 @@ function markdownPreview(value) {
     if (color) item.style.color = color
   }
   for (const image of content.querySelectorAll('img')) {
-    if (image.alt === '图 p1-1' && currentSample === 'module:figure') image.src = 'graph.svg'
+    if (sourceFormat === 'markdown' && image.alt === '图 p1-1' && currentSample === 'module:figure') image.src = 'graph.svg'
     else image.replaceWith(element('em', '〔图片' + (image.alt ? ' · ' + image.alt : '') + '〕'))
   }
   for (const input of content.querySelectorAll('input')) {
@@ -709,7 +771,10 @@ function scheduleRender(delay = 135) {
     const controller = new AbortController()
     renderController = controller
     try {
-      const result = await request('render', {source: $('source').value, profile}, controller.signal)
+      const payload = sourceFormat === 'json'
+        ? {format: 'json', source: $('json-source').value, profile}
+        : {source: $('source').value, profile}
+      const result = await request('render', payload, controller.signal)
       if (serial !== requestSerial) return
       updateOutput(result.markdown)
       showDiagnostics(result.warnings)
@@ -857,7 +922,8 @@ async function initialize() {
     $('status-text').textContent = config.project || '本地运行'
     $('status').title = config.project || '工作室在本地运行'
     $('apply').hidden = !config.project
-    for (const key of ['profiles', 'sample', 'source', 'add', 'load', 'save', 'export', 'apply']) $(key).disabled = false
+    $('source-format').value = sourceFormat
+    for (const key of ['profiles', 'sample', 'source', 'source-format', 'add', 'load', 'save', 'export', 'apply']) $(key).disabled = false
   } catch (error) {
     $('status-text').textContent = '连接失败'
     $('status').dataset.state = 'error'
@@ -888,6 +954,26 @@ $('theme').addEventListener('click', () => {
 })
 $('profiles').addEventListener('change', event => loadProfile(event.target.value))
 $('sample').addEventListener('change', event => selectSample(event.target.value))
+const jsonSample = $('json-sample')
+const jsonSource = $('json-source')
+fill(jsonSample, [['draft', '当前 JSON 草稿'], ...Object.entries(jsonExamples).map(([id, {title}]) => [id, title])], 'equation')
+jsonSample.options[0].disabled = true
+jsonSource.value = JSON.stringify(jsonExamples.equation.blocks, null, 2)
+$('source-format').addEventListener('change', event => {
+  jsonEditSerial++
+  setSourceFormat(event.target.value)
+})
+jsonSample.addEventListener('change', () => {
+  jsonEditSerial++
+  setJsonSource(JSON.stringify(jsonExamples[jsonSample.value].blocks, null, 2))
+})
+jsonSource.addEventListener('input', () => {
+  jsonEditSerial++
+  jsonSample.value = 'draft'
+  scheduleRender()
+})
+$('open-json').addEventListener('click', () => $('page-file').click())
+$('page-file').addEventListener('change', openJsonPage)
 $('source').addEventListener('input', () => {
   workspace.sources[currentSample] = $('source').value
   $('restore-sample').disabled = false

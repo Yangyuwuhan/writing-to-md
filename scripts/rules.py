@@ -67,7 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="cmd", required=True)
     commands.add_parser("list", help="available rules and module identifiers")
-    for name in ["guide", "preview", "save", "check"]:
+    for name in ["guide", "preview", "save", "check", "schema"]:
         cmd = commands.add_parser(name)
         base = cmd.add_mutually_exclusive_group()
         base.add_argument("--preset", choices=rb.SCENES)
@@ -75,7 +75,11 @@ def main():
         base.add_argument("--work", type=Path, help="use a project rule or default")
         if name in ("guide", "preview"):
             cmd.add_argument("--module", help="single module with example")
+        if name == "schema":
+            cmd.add_argument("--module", action="append", default=[])
+            cmd.add_argument("--full", action="store_true", help="emit JSON Schema for selected modules")
         if name == "preview":
+            cmd.add_argument("--json", action="store_true", help="read a JSON page")
             cmd.add_argument("--file", help="semantic Markdown file, or - for stdin")
         if name == "save":
             cmd.add_argument("--out", type=Path, required=True)
@@ -96,6 +100,11 @@ def main():
         rule = rb.load(args.style)
     else:
         rule = rb.preset(args.preset or "学术")
+    if args.cmd == "schema":
+        from page_schema import guide, schema
+        info = (schema if args.full else guide)(rule, args.module)
+        print(json.dumps(info, ensure_ascii=False, separators=(",", ":")))
+        return
     if args.cmd == "save":
         rule = compose(rule, args)
         if args.out.exists() and not args.force:
@@ -112,7 +121,11 @@ def main():
         if bool(args.module) == bool(args.file):
             raise ValueError("请选择 --module 或 --file 之一")
         source = items[args.module]["example"] if args.module else read(args.file)
-        text, hints = styles.render(source, rule)
+        if args.json or (args.file or "").lower().endswith(".json"):
+            from document import preview
+            text, hints = preview(source, rule)
+        else:
+            text, hints = styles.render(source, rule)
         for hint in hints:
             print(hint, file=sys.stderr)
         print(text.rstrip("\n"))

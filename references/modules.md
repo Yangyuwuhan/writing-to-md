@@ -1,5 +1,7 @@
 # 逐页源稿标记
 
+此页用于旧项目、`flow.py start --format md` 以及规则模板示例。默认转录请使用 [JSON 页](json.md)。
+
 普通段落直接写 Markdown。只在原稿已有结构时标注模块。运行 `python scripts/rules.py guide --work "<项目>"` 查看当前可用 ID 和识别提示，附加 `--module question` 只读一个示例。需要改变样式时查[规则与定制](styles.md)。
 
 ## 题解与嵌套

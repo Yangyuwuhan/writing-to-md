@@ -224,3 +224,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local evidence only. Never publish manuscript images.
+.local-trial/

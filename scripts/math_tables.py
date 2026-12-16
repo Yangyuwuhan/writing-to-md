@@ -28,6 +28,12 @@ def grid(text, mode, reader, warn):
                 row[j] = row[j-1]
             elif cell in ("^", "<"):
                 raise ValueError("合并单元格缺少参照")
+    return format_rows(rows, mode, reader, warn)
+
+
+def format_rows(rows, mode, reader, warn):
+    """Render already separated cells, including literal < and ^ in JSON."""
+    text = "\n".join(c for row in rows for c in row)
     cells = [c for row in rows for c in row]
     pure = all(re.fullmatch(r"\$[^$]+\$", c) for c in cells)
     long = any(len(c) > 44 or "$$" in c for c in cells)
@@ -47,7 +53,7 @@ def grid(text, mode, reader, warn):
         body[0] += " " + r"\\ \hline"
         return "$$\n\\begin{array}{" + "c"*len(rows[0]) + "}\n" + body[0] + "\n" + " \\\\\n".join(body[1:]) + "\n\\end{array}\n$$"
     if mode == "pipe":
-        rows.insert(1, ["---"] * len(rows[0]))
+        rows = [rows[0], ["---"] * len(rows[0]), *rows[1:]]
         return "\n".join("| " + " | ".join(row) + " |" for row in rows)
     def field(key, cell):
         if cell.startswith("$$") and cell.endswith("$$"):

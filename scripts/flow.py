@@ -15,7 +15,8 @@ sys.dont_write_bytecode = True
 
 import hwlib
 import styles
-from assemble import FRAGMENT_RE
+import document
+from assemble import FRAGMENT_RE, check_format, fragment_paths, page_format
 
 PAGE_COMMENT = re.compile(r"<!--\s*page\s*:")
 
@@ -83,6 +84,12 @@ def start(args: argparse.Namespace) -> dict:
     result = json.loads(run_step("ingest.py", "--input", str(args.input), *options))
     work = Path(result["project"])
     hwlib.write_json(work / "style.json", style)
+    marker = work / hwlib.PROJECT_MARKER
+    hwlib.write_json(marker, dict(read_json(marker), transcript_format=args.format))
+    result["format"] = args.format
+    if args.format == "json":
+        from page_schema import guide
+        result["schema"] = guide(style)
     result["rule"] = style["name"]
     result["page_list"] = [
         dict(item, image=str(work / hwlib.DIRS["pages"] / f"page-{item['page']:03d}.png"))
@@ -169,14 +176,38 @@ def record_page(args: argparse.Namespace) -> dict:
         source = sys.stdin.buffer.read().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     else:
         source = args.file.expanduser().read_text(encoding="utf-8-sig")
-    body = page_body(source, page, add_anchor=True)
-    _, warnings = styles.render(body.strip(), style)
     folder = work / hwlib.DIRS["transcripts"]
-    path = folder / f"page-{page:03d}.md"
-    for candidate in folder.glob("page-*.md"):
+    mode = page_format(work)
+    stem = f"page-{page:03d}"
+    path = folder / (stem + (".doc.json" if mode == "json" else ".md"))
+    for candidate in fragment_paths(folder):
         match = FRAGMENT_RE.fullmatch(candidate.name)
         if match and int(match[1]) == page and candidate != path:
             raise ValueError(f"rename {candidate.name} to {path.name} before writing page {page}")
+    if mode == "json":
+        blocks = document.parse(source)
+        result = document.Page(blocks, style, page)
+        doc = dict(version=document.VERSION, page=page, confidence=args.confidence, blocks=blocks)
+        lock = folder / (stem+".lock")
+        with lock.open("x"):
+            pass
+        try:
+            if (path.exists() or path.is_symlink()) and not args.force:
+                raise ValueError(f"{path} 已存在，替换时加 --force")
+            result.materialize(work)
+            hwlib.write_json(path, doc)
+        finally:
+            lock.unlink()
+        log_page_warnings(page, result.warnings)
+        review = []
+        if result.counts.get("table"):
+            review.append('核对表内上下标与笔色。局部旁注留在原格，如 ["正文",{"text":"旁注","ink":"red"}]。')
+        if result.boxes:
+            review.append("打开 draft/figures 下的裁图核对边缘、箭头和旁注。截断时扩大 image 框并重交。")
+        return dict(page=page, transcript=str(path), counts=result.counts, review=review,
+                    figures=list(result.boxes), warnings=result.warnings)
+    body = page_body(source, page, add_anchor=True)
+    _, warnings = styles.render(body.strip(), style)
     marker = f"<!-- page:{page} -->\n"
     meta = {"page": page, "confidence": args.confidence}
     save_page(path, marker + ("\n" + body + "\n" if body.strip() else ""), meta, force=args.force)
@@ -197,7 +228,9 @@ def status(work: Path) -> dict:
     except (OSError, ValueError) as exc:
         issues.append({"code": "invalid-style", "message": str(exc)})
         style = None
-    for path in sorted(folder.glob("page-*.md")):
+    mode = page_format(work)
+    counts = {}
+    for path in fragment_paths(folder):
         match = FRAGMENT_RE.fullmatch(path.name)
         page = int(match[1]) if match else None
         if page not in expected:
@@ -214,10 +247,20 @@ def status(work: Path) -> dict:
             issues.append({"code": "missing-image", "page": page, "path": str(image)})
         path = fragments.get(page)
         if path is None:
-            path = folder / f"page-{page:03d}.md"
+            path = folder / (f"page-{page:03d}" + (".doc.json" if mode == "json" else ".md"))
             issues.append({"code": "missing-fragment", "page": page, "path": str(path)})
             continue
         try:
+            check_format(path, mode)
+            if mode == "json":
+                doc = document.read_page(path, page)
+                if style is not None:
+                    result = document.Page(doc["blocks"], style, page)
+                    counts[page] = result.counts
+                    warnings.extend(dict(page=page, message=w) for w in result.warnings)
+                    if page not in invalid:
+                        completed.append(page)
+                continue
             body = page_body(path.read_text(encoding="utf-8-sig"), page)
             if style is not None:
                 _, hints = styles.render(body, style)
@@ -239,6 +282,7 @@ def status(work: Path) -> dict:
     return {
         "project": str(work),
         "expected": expected,
+        "format": mode, "counts": counts,
         "completed": completed,
         "pending": [page for page in expected if page not in completed],
         "issues": issues,
@@ -286,6 +330,7 @@ def main() -> None:
     starting.add_argument("--input", type=Path, required=True)
     starting.add_argument("--work", type=Path)
     starting.add_argument("--style", type=Path)
+    starting.add_argument("--format", choices=["json", "md"], default="json")
     page = commands.add_parser("page", help="validate and write a page from a UTF-8 file or stdin")
     page.add_argument("--work", type=Path, required=True)
     page.add_argument("--page", type=int, required=True)

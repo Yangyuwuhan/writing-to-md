@@ -1,5 +1,7 @@
 # 开发与测试
 
+`python tests/test_document.py` 覆盖按规则筛选、模块示例与非法结构。`python tests/test_json_flow.py` 检查提交、重排、裁图与原稿保护。两组都包含在 smoke 中。浏览器测试另检验 JSON 导入、换规则、报错、下载及本地存储。
+
 ## 从出错的层开始
 
 | 改动 | 可单独运行的脚本 | 观察内容 |

@@ -59,7 +59,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(dict(profile=profile))
             if not isinstance(data["source"], str):
                 raise ValueError("源稿必须为文字")
-            markdown, hints = styles.render(data["source"].replace("\r\n", "\n"), profile)
+            if data.get("format") == "json":
+                from document import preview
+                markdown, hints = preview(data["source"], profile)
+            else:
+                markdown, hints = styles.render(data["source"].replace("\r\n", "\n"), profile)
             target = self.server.target
             if self.path == "/apply" and target:
                 with NamedTemporaryFile("w", dir=target.parent, encoding="utf8", delete=False) as f:

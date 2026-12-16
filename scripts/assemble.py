@@ -5,7 +5,7 @@ Usage:
     python assemble.py --work <project> [--title "..."] [--force]
 
 Every page in pages/pages.json must have a transcript:
-transcripts/page-NNN.md with a first line of <!-- page:N -->.
+transcripts/page-NNN.doc.json for JSON projects, or page-NNN.md with a first line of <!-- page:N -->.
 Optional transcripts/page-NNN.json carries {"page": N, "confidence": 0.9}.
 """
 from __future__ import annotations
@@ -23,8 +23,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
 import styles
+import document
 
-FRAGMENT_RE = re.compile(r"page-(\d{3,})\.md")
+FRAGMENT_RE = re.compile(r"page-(\d{3,})\.(?:md|doc\.json)")
+
+
+def fragment_paths(folder):
+    return sorted([*folder.glob("page-*.md"), *folder.glob("page-*.doc.json")])
+
+
+def page_format(work):
+    mode = hwlib.read_json(work / hwlib.PROJECT_MARKER, {}).get("transcript_format", "md")
+    if mode not in ("json", "md"):
+        raise ValueError("未知项目源稿格式")
+    return mode
+
+
+def check_format(path, mode):
+    if path.name.endswith(".doc.json") != (mode == "json"):
+        raise ValueError(f"{path.name} 与项目 {mode} 格式不符，勿混用两种源稿")
+
 MARKER_RE = re.compile(r"<!--\s*page:\s*(\d+)\s*-->")
 
 
@@ -123,14 +141,26 @@ def main() -> None:
             hwlib.fail(f"missing page image: {image}")
 
     fragments: dict[int, dict] = {}
-    for path in sorted((work / hwlib.DIRS["transcripts"]).glob("page-*.md")):
+    try:
+        mode = page_format(work)
+    except ValueError as exc:
+        hwlib.fail(str(exc))
+    for path in fragment_paths(work / hwlib.DIRS["transcripts"]):
         match = FRAGMENT_RE.fullmatch(path.name)
         if not match:
             hwlib.fail(f"unexpected transcript name: {path.name} (expected page-NNN.md)")
         page = int(match.group(1))
         if page in fragments:
             hwlib.fail(f"duplicate transcript for page {page}")
-        fragments[page] = read_fragment(path, page)
+        try:
+            check_format(path, mode)
+            if mode == "json":
+                doc = document.read_page(path, page)
+                fragments[page] = dict(doc, path=path)
+            else:
+                fragments[page] = read_fragment(path, page)
+        except (OSError, ValueError) as exc:
+            hwlib.fail(f"{path.name}: {exc}")
 
     missing = [page for page in expected if page not in fragments]
     extra = sorted(set(fragments) - set(expected))
@@ -149,7 +179,12 @@ def main() -> None:
         style = styles.profile(json.loads(config.read_text(encoding="utf-8-sig")) if args.style or config.exists() else {})
         for page, fragment in fragments.items():
             context = f"page {page}"
-            fragment["body"], hints = styles.render(fragment["body"], style)
+            if mode == "json":
+                result = document.Page(fragment["blocks"], style, page)
+                fragment["result"] = result
+                fragment["body"], hints = result.markdown, result.warnings
+            else:
+                fragment["body"], hints = styles.render(fragment["body"], style)
             notices.extend(f"p{page} {hint}" for hint in hints)
     except (OSError, ValueError) as exc:
         hwlib.fail(f"style / {context}: {exc}")
@@ -163,6 +198,13 @@ def main() -> None:
     old_manifest = hwlib.read_json(manifest_path, {}) or {}
     if note.exists() and not args.force:
         hwlib.fail(f"{note} already exists; use --force to regenerate (a backup is kept)")
+
+    if mode == "json":
+        try:
+            for fragment in fragments.values():
+                fragment["result"].materialize(work)
+        except (OSError, ValueError) as exc:
+            hwlib.fail(f"裁图失败 {exc}")
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     if note.exists() or manifest_path.exists():
@@ -199,7 +241,7 @@ def main() -> None:
         "fragments": [
             {
                 "page": fragment["page"],
-                "file": (Path(hwlib.DIRS["transcripts"]) / f"page-{fragment['page']:03d}.md").as_posix(),
+                "file": fragment["path"].relative_to(work).as_posix(),
                 "confidence": fragment["confidence"],
             }
             for fragment in ordered

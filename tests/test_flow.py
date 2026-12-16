@@ -39,7 +39,7 @@ def main() -> None:
         run(root, "start", "--input", scans, "--work", project, "--style", style, code=2)
         assert not project.exists()
         style.write_text('{"modules":{"tip":"提示"},"options":{"tip":"heading"}}', encoding="utf-8")
-        start = run(root, "start", "--input", scans, "--work", project, "--style", style)
+        start = run(root, "start", "--input", scans, "--work", project, "--style", style, "--format", "md")
         opened = json.loads(start.stdout)
         assert Path(opened["project"]) == project
         assert opened["near_blank_pages"] == [2] and "near-blank" in start.stderr

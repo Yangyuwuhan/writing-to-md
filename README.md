@@ -2,6 +2,12 @@
 
 从手写扫描件得到能随文件夹一起移动的 Markdown 笔记。识别阶段保留原文与结构，出稿阶段按一份项目规则统一排版。改颜色、表格或题解样式后可以复用已有逐页源稿。
 
+## 试用 JSON 转录
+
+新项目每页只需一个数组，例如 `["已知条件",{"solution":"$x=2$","label":"解","ink":"red"}]`。普通段落直接写字符串。脚本保存页码、检查结构并统一排版，读者收到 Markdown 和图片。旧项目沿用原格式。
+
+打开工作室，切到 JSON 页，导入或粘贴数组，再切换学术、简洁和彩笔，比较同一段内容。试排时图片只显示占位符。模型在启动时获取当前规则启用的键，遇到特殊结构才查对应示例。详见 [JSON 页与按需加载](references/json.md)。
+
 ## 两分钟试用
 
 有 Python 3.10 或更高版本即可启动工作室。Windows 可双击 `Studio.cmd`，也可以从本目录运行下列命令。
@@ -31,7 +37,7 @@ python scripts/studio.py --open
 |---|---|
 | 转录一份笔记 | [四步流程](SKILL.md#转录流程) → [识别与存疑](references/prompts/recognize.md) |
 | 选择场景，修改或新建规则 | [工作室与命令行](references/styles.md) |
-| 记录表格、颜色、公式和题解 | [源稿标记与示例](references/modules.md) → [交付格式](references/output-spec.md) |
+| 记录表格、颜色、公式和题解 | [JSON 示例](references/json.md) · [旧版源稿](references/modules.md) → [交付格式](references/output-spec.md) |
 | 裁图、重新组装、拆分或归档 | [操作手册](references/operations.md) |
 | 处理错误或验证改动 | [排查](references/troubleshooting.md) · [开发与测试](references/testing.md) |
 

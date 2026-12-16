@@ -20,7 +20,7 @@
       <span class="connection" id="status"><span class="status-dot" aria-hidden="true"></span><span id="status-text">启动中</span></span>
       <div class="header-actions">
         <button id="theme" class="button quiet theme-button" type="button" aria-pressed="false" title="切换深色模式"><span aria-hidden="true">◐</span><span id="theme-label">深色</span></button>
-        <button id="load" class="button quiet" type="button" disabled>导入</button>
+        <button id="load" class="button quiet" type="button" disabled>导入规则</button>
         <input id="file" type="file" accept=".json,application/json" hidden>
         <button id="save" class="button quiet" type="button" disabled>另存规则</button>
         <button id="export" class="button primary" type="button" disabled>导出规则 <span aria-hidden="true">↓</span></button>
@@ -67,9 +67,23 @@
             <h2 id="preview-title">实时预览</h2>
             <div id="render-state" class="render-state" role="status">等待工作室启动</div>
           </div>
-          <div class="sample-control">
+          <div id="sample-control" class="sample-control">
             <label for="sample">示例</label>
             <select id="sample" disabled><option>正在读取示例…</option></select>
+          </div>
+        </div>
+        <div class="source-picker">
+          <div class="sample-control">
+            <label for="source-format">试排源稿</label>
+            <select id="source-format" disabled>
+              <option value="markdown">Markdown 标记稿</option>
+              <option value="json">JSON 页试排</option>
+            </select>
+          </div>
+          <div id="json-controls" hidden>
+            <select id="json-sample" aria-label="JSON 页示例"></select>
+            <button id="open-json" class="button" type="button">打开 .json 页</button>
+            <input id="page-file" type="file" accept=".json,application/json" hidden>
           </div>
         </div>
         <div class="preview-toolbar">
@@ -91,11 +105,18 @@
             <div id="preview" class="document-preview"></div>
           </div>
           <div id="source-view" role="tabpanel" aria-labelledby="tab-source" hidden>
-            <div class="source-controls">
-              <label for="source">示例源稿</label>
-              <button id="restore-sample" class="button quiet" type="button" disabled>恢复示例</button>
+            <div id="markdown-editor">
+              <div class="source-controls">
+                <label for="source">示例源稿</label>
+                <button id="restore-sample" class="button quiet" type="button" disabled>恢复示例</button>
+              </div>
+              <textarea id="source" placeholder="在这里输入 Markdown 和识别标记" spellcheck="false" disabled></textarea>
             </div>
-            <textarea id="source" placeholder="在这里输入 Markdown 和识别标记" spellcheck="false" disabled></textarea>
+            <div id="json-editor" hidden>
+              <div class="source-controls"><label for="json-source">JSON 页源稿</label></div>
+              <textarea id="json-source" aria-describedby="json-help" spellcheck="false" autocomplete="off"></textarea>
+              <p id="json-help" class="field-note">切换排版规则可用同一份 JSON 比较效果。刷新或关闭页面会清除 JSON 草稿。</p>
+            </div>
             <div class="source-preview-label">排版预览</div>
             <div id="live-preview" class="document-preview live-document" tabindex="0"></div>
           </div>

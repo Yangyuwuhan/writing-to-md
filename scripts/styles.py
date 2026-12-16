@@ -34,10 +34,9 @@ def checked_profile(data):
     return rule
 
 
-def render(source, style):
+def formatters(style, warnings):
     cfg, templates = style["options"], style["templates"]
     modules, enabled = catalog(style), set(style["enabled"])
-    warnings = []
 
     def warn(msg):
         if msg not in warnings:
@@ -124,6 +123,13 @@ def render(source, style):
             return prefix + "\n".join("> " + line if line else ">" for line in block.splitlines())
         return block.rstrip()
 
+    return wrap, inks, colored_math, warn
+
+
+def render(source, style):
+    warnings = []
+    modules = catalog(style)
+    wrap, inks, _, _ = formatters(style, warnings)
     stack = [("", "", [])]
     visible = hwlib.mask_code(source, preserve_offsets=True)
     display = False
