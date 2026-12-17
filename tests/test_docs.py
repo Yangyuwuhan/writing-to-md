@@ -33,6 +33,10 @@ def check_handbook():
                 assert keys <= set(rule["enabled"])
                 covered.update(keys)
                 assert result.markdown
+            elif "labels" in data:
+                rule.update(data)
+                out = document.Page([{"solution":"甲"},{"proof":"乙","label":"原证"},{"summary":"丙"}], rb.profile(rule))
+                assert out.markdown == "**解答**\n\n甲\n\n**证明**\n\n乙\n\n丙"
             else:
                 rule = rb.preset("办公")
                 rule.update(data)

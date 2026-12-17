@@ -23,6 +23,11 @@ def main():
         }), encoding="utf-8")
         run("rules.py", "save", "--preset", "办公", "--name", "周报", "--patch", patch,
             "--enable", "risk", "--set", "risk=template", "--set", "font=19", "--out", style)
+        patch.write_text(json.dumps({"labels":{"risk":{"value":"风险点"}, "action":{"mode":"hidden"}}}), encoding="utf8")
+        run("rules.py", "save", "--style", style, "--patch", patch, "--out", style, "--force")
+        assert json.loads(style.read_bytes())["labels"]["risk"]["mode"] == "default"
+        patch.write_text('[{"risk":"待核对"}]',encoding="utf8")
+        assert run("rules.py", "preview", "--style", style, "--file", patch).stdout.strip() == "**风险点** · 待核对"
         original = style.read_bytes()
         assert json.loads(original)["options"]["font"] == 19
         for op in (["--remove", "note"], ["--disable", "annotation", "--enable", "risk"],

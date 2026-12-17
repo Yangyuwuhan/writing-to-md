@@ -4,7 +4,7 @@
 
 新项目的模型输入见 [JSON 页](json.md)。工作室可导入一页 JSON，切换规则预览并下载 Markdown。模块设置中的示例用于试排模板，仍使用旧版源稿标记。命令行可用 `python scripts/rules.py preview --style team.json --file page.json`。
 
-一份规则指定整份笔记的排版，包含五个基础设置、启用的语义模块、模块定义及模板。内置起点有学术、办公、日记、杂记、记事本、简洁、彩笔。例题和会议可以同时出现。配置改变呈现方式，识别时仍以纸面证据为准。
+一份规则指定整份笔记的排版，包含六个基础设置、启用的语义模块、模块定义及模板。内置起点有学术、办公、日记、杂记、记事本、简洁、彩笔。例题和会议可以同时出现。配置改变呈现方式，识别时仍以纸面证据为准。
 
 ## 工作室
 
@@ -57,12 +57,14 @@ python scripts/flow.py start --input scans --style team.json
 - `version` 为 2。`name` 是显示名。旧版字符串模块如 `{"modules":{"tip":"提示"}}` 可读，保存后转为对象。若旧自定义 ID 已被新内置模块占用，先同步重命名规则和源稿中的 ID。
 - `enabled` 列出启用的模块。开启子项自动开启上级，停用上级连同子项停用。`parent` 表示依赖关系，`inherit` 才继承上级的排版。正文的嵌套顺序独立于继承关系。循环依赖会报错。
 - `modules` 定义新模块。ID 以小写英文字母开头，后接小写字母、数字、下划线或连字符，总长最多 32。`title` 必填，`parent` 默认 `annotation`，空字符串表示独立模块。`overrides` 用相同字段修改内置模块。`cue` 供识别时阅读，`example` 使用[源稿标记](modules.md)。`title` 不会自动插入正文。
+- `labels` 按模块配置标签。`source` 跟随原稿，`default` 补默认值，`fixed` 统一替换，`hidden` 隐藏。见[策略和示例](handbook.md#标签与普通笔色)。
 - `options` 里的语义模块可选 `plain`、`bold`、`heading`、`quote`、`alert`、`template`，有上级时可选 `inherit`。`templates` 使用 Markdown，各含一次 `{{label}}` 与 `{{body}}`，不接受 HTML。标签可能为空，正文可能多段，优先把正文单独留一段。不要在模板添加原文没有的结论、编号或任务状态。
 - 补丁对模块和内置改写按属性合并，其他映射逐键替换。删除单个改写可用 `{"overrides":{"decision":null}}`。`enabled` 数组整组替换。`--remove risk` 仅删除自定义项，先处理依赖它的子项和旧示例。
 
 | 必备设置 | 值与作用 |
 |---|---|
 | `font` | 12–24，浏览器预览字号。Markdown 不强制字体大小 |
+| `headingLevel` | 2–4，JSON 章节标题省略 level 时使用，默认 2 |
 | `level` | 2–4，标题式模块的井号个数 |
 | `reader` | `basic` 通用、`math` 支持数学、`enhanced` 支持扩展语法 |
 | `color` | `block` 整段同色（学术默认）、`none` 无、`full` 公式单独着色（需 enhanced） |

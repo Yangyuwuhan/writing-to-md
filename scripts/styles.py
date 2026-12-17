@@ -3,7 +3,7 @@ import re
 
 import hwlib
 from math_tables import grid
-from rulebook import PRESETS, ancestors, catalog, profile  # v1 callers also use PRESETS and profile
+from rulebook import PRESETS, ancestors, catalog, profile, resolve_label  # v1 callers also use PRESETS and profile
 
 INK = dict(red="C00000", blue="1F6FEB", green="2E7D32", orange="E65100", purple="6A1B9A", gray="6B6B6B")
 BLOCK = re.compile(r"<!-- wtm:([a-z][a-z0-9_-]*)(?: (.*?))? -->")
@@ -129,6 +129,9 @@ def formatters(style, warnings):
         else:
             parent = next(k for k in ancestors(modules, key) if cfg[k] != "inherit")
             mode = cfg[parent]
+            if mode == "template" and not label and key in style.get("labels", {}):
+                # A suppressed label must not leave a bare heading or separator.
+                return content
             if mode == "template":
                 return re.sub(r"{{(label|body)}}", lambda m: label if m[1] == "label" else content,
                               templates[parent]).strip()
@@ -163,7 +166,7 @@ def render(source, style):
                 raise ValueError(f"第 {n} 行未定义模块 {key}")
             if stack[-1][0] == "table" or line != raw or "<!--" in (start[2] or "") or "-->" in (start[2] or ""):
                 raise ValueError(f"第 {n} 行表格内不能再嵌套模块，标签仅用原稿文字")
-            stack.append((key, start[2] or "", []))
+            stack.append((key, resolve_label(style, key, start[2] or ""), []))
         elif end:
             if stack[-1][0] != end[1]:
                 raise ValueError(f"第 {n} 行闭合不匹配 {end[1]}")

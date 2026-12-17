@@ -69,12 +69,15 @@ def string(value, path, *, empty=False, lines=False):
     return value
 
 
+INK_VALUES = (*styles.INK, "default")
+
+
 def color_of(obj, path, inherited=None):
     if "ink" not in obj:
         return inherited
     color = obj["ink"]
-    require(isinstance(color, str) and color in styles.INK, path+".ink", "可选 " + "/".join(styles.INK))
-    return color
+    require(isinstance(color, str) and color in INK_VALUES, path+".ink", "可选 " + "/".join(INK_VALUES))
+    return None if color == "default" else color
 
 
 def read_page(path, page):
@@ -136,7 +139,7 @@ class Page:
         start, inside = 0, math
         for match in LOCAL_INK.finditer(visible):
             color = match[1]
-            require(color in styles.INK, path, "未知局部笔色 " + color)
+            require(color in INK_VALUES, path, "未知局部笔色 " + color)
             require(match.start() >= start, path, "局部笔色不可嵌套")
             end = visible.find("】", match.end())
             require(end >= 0, path, "局部笔色缺少右括号 】")
@@ -149,8 +152,12 @@ class Page:
             if inside:
                 require("$" not in raw, path, "局部笔色不能跨出公式")
                 balanced(raw, path)
-                self.counts["ink"] += 1
-                pending.append(self.math_color(color, raw))
+                if color == "default":
+                    require(not ink, path, "彩色公式内恢复默认色请对完整公式使用【default:$...$】，或改用 math 片段数组")
+                    pending.append(raw)
+                else:
+                    self.counts["ink"] += 1
+                    pending.append(self.math_color(color, raw))
             else:
                 require(len(re.findall(r"(?<!\\)\${1,2}", raw)) % 2 == 0, path, "局部笔色须包含完整公式")
                 parts.append(self.paint_text("".join(pending), path, ink))
@@ -165,7 +172,7 @@ class Page:
         return "".join(parts)
 
     def paint_text(self, text, path, ink):
-        if not ink or not text.strip():
+        if not ink or ink == "default" or not text.strip():
             return text
         self.counts["ink"] += 1
         marked = f"<!-- ink:{ink} -->{text}<!-- /ink -->"
@@ -232,8 +239,9 @@ class Page:
         ink = color_of(item, path, inherited)
         self.counts[key] += 1
         label = string(item.get("label", ""), path+".label", empty=True)
-        if not label and key in ("question", "solution", "note", "summary"):
-            self.warn(f"{path} 无 label，原稿有题号或标签时请单独记录")
+        module = "figure" if key == "image" else self.modules.get(key)
+        if module:
+            label = rulebook.resolve_label(self.style, module, label if "label" in item else None)
         if label:
             label = self.inline(NUMBER.sub(r"\1\\.", label), path+".label", ink)
         if key == "math":
@@ -246,7 +254,7 @@ class Page:
         elif key == "table":
             body = self.table(value, sub, ink)
         elif key == "heading":
-            level = item.get("level", 2)
+            level = item.get("level", self.style["options"].get("headingLevel", 2))
             require(type(level) is int and 2 <= level <= 4, path+".level", "需为 2–4")
             body = "#" * level + " " + self.inline(value, sub, ink)
         elif key == "text":

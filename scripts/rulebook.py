@@ -7,7 +7,7 @@ CATALOG = json.loads((Path(__file__).resolve().parents[1] / "assets/modules.json
 CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "array", "linear"),
            "color": ("block", "none", "full")}
 LAYOUTS = ("plain", "bold", "heading", "quote", "alert", "template")
-BASE = dict(color="block", table="auto", reader="math", font=16, level=4)
+BASE = dict(color="block", table="auto", reader="math", font=16, level=4, headingLevel=2)
 LEGACY = {"question", "solution", "annotation", "note", "supplement", "summary", "figure"}
 DEFAULTS = {k: "inherit" if v["parent"] else "bold" for k, v in CATALOG.items()}
 DEFAULTS.update(question="heading", annotation="quote", summary="bold", figure="plain",
@@ -29,7 +29,25 @@ SCENE_OPTIONS = {
     "记事本": dict(color="none", reader="basic", annotation="plain", checklist="heading", level=3),
 }
 ID = re.compile(r"[a-z][a-z0-9_-]{0,31}")
-FIELDS = {"name", "version", "enabled", "modules", "templates", "options", "overrides"}
+FIELDS = {"name", "version", "enabled", "modules", "templates", "options", "overrides", "labels"}
+DEFAULT_LABELS = dict(solution="解", annotation="提示", note="注意", supplement="补充",
+                      summary="总结", definition="定义", proof="证", theorem="定理",
+                      pitfall="易错点", decision="决议", action="行动项", agenda="议程",
+                      mood="心情", reflection="回顾", idea="灵感", source="出处", reminder="提醒")
+
+
+def resolve_label(rule, key, original):
+    """None means omitted. An explicit empty string always suppresses the label."""
+    if original == "" or key not in rule["enabled"]:
+        return original or ""
+    setting = rule.get("labels", {}).get(key, {})
+    mode = setting.get("mode", "source")
+    if mode == "hidden":
+        return ""
+    if mode == "fixed" or (mode == "default" and original is None):
+        return setting["value"]
+    return original or ""
+
 
 
 def mapping(data, where):
@@ -98,6 +116,19 @@ def profile(data):
     options = {**BASE, **DEFAULTS, **{k: "inherit" if v["parent"] else "plain" for k, v in custom.items()}}
     for k in items:
         list(ancestors(items, k))
+    # Earlier project snapshots omitted labels and must keep source-only behavior.
+    labels = {}
+    for k, setting in mapping(data.get("labels", {}), "labels").items():
+        if k not in items or set(mapping(setting, k)) - {"mode", "value"}:
+            raise ValueError(f"{k} 标签配置无效")
+        mode = setting.get("mode", "default")
+        if mode not in ("source", "default", "fixed", "hidden"):
+            raise ValueError(f"{k} 标签策略无效")
+        value = check_text(setting.get("value", ""), f"labels.{k}", optional=mode in ("source", "hidden"))
+        if any(c in value for c in "<>\t$\x60") or "【" in value or "![" in value:
+            raise ValueError(f"{k} 默认标签请使用普通文字")
+        labels[k] = dict(mode=mode, value=value)
+    rule["labels"] = labels
     opts = mapping(data.get("options", {}), "options")
     if set(opts) - set(options):
         raise ValueError(f"未知选项 {sorted(set(opts) - set(options))}")
@@ -105,7 +136,7 @@ def profile(data):
     # Read old snapshots without exposing the retired option in new rules.
     if options["color"] == "text":
         options["color"] = "block"
-    for k, bounds in {"level": (2, 4), "font": (12, 24)}.items():
+    for k, bounds in {"level": (2, 4), "headingLevel": (2, 4), "font": (12, 24)}.items():
         if type(options[k]) is not int or not bounds[0] <= options[k] <= bounds[1]:
             raise ValueError(f"{k} 必须为 {bounds[0]} 至 {bounds[1]} 的整数")
     for k, values in CHOICES.items():
@@ -134,7 +165,8 @@ def profile(data):
 def preset(name):
     if name not in SCENES:
         raise ValueError(f"未知预设 {name}")
-    return profile(dict(name=name, options=PRESETS.get(name, SCENE_OPTIONS.get(name)),
+    return profile(dict(name=name, labels={k: dict(mode="default", value=v) for k, v in DEFAULT_LABELS.items()},
+                        options=PRESETS.get(name, SCENE_OPTIONS.get(name)),
                         enabled=[k for k, v in CATALOG.items() if v["group"] in ("通用", SCENES[name])]))
 
 

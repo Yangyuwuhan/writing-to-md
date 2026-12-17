@@ -26,11 +26,11 @@ def compose(rule, args):
     if args.patch:
         changes = rb.mapping(json.loads(read(args.patch)), "patch")
         for field, value in changes.items():
-            if field in ("options", "modules", "templates", "overrides"):
+            if field in ("options", "modules", "templates", "overrides", "labels"):
                 for k, v in rb.mapping(value, field).items():
                     if v is None:
                         rule[field].pop(k, None)
-                    elif field in ("modules", "overrides") and isinstance(v, dict):
+                    elif field in ("modules", "overrides", "labels") and isinstance(v, dict):
                         rule[field][k] = {**rule[field].get(k, {}), **v}
                     else:
                         rule[field][k] = v
@@ -42,11 +42,11 @@ def compose(rule, args):
         k, sep, v = pair.partition("=")
         if not sep:
             raise ValueError("请使用 --set key=value")
-        rule["options"][k] = int(v) if k in ("level", "font") else v
+        rule["options"][k] = int(v) if k in ("level", "font", "headingLevel") else v
     for k in args.remove:
         if k not in rule["modules"]:
             raise ValueError(f"只能删除自定义模块 {k}。内置模块请使用 --disable")
-        for field in ("modules", "templates", "options"):
+        for field in ("modules", "templates", "options", "labels"):
             rule[field].pop(k, None)
         rule["enabled"] = [item for item in rule["enabled"] if item != k]
     if rule["options"].get("color") == "text":

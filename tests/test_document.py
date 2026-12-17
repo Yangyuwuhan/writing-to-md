@@ -76,7 +76,7 @@ class Documents(unittest.TestCase):
 
     def test_block_ink(self):
         body = r"$a=b$；$b=c$，故 $a=c$。"
-        data = [{"proof":body, "ink":"red"}]
+        data = [{"proof":body, "ink":"red", "label":""}]
         out = document.Page(data, self.rule).markdown
         self.assertEqual(out, '<span style="color:#C00000">' + body + '</span>')
         self.assertEqual(document.Page(["【red:"+body+"】"], self.rule).markdown, out)
@@ -84,6 +84,45 @@ class Documents(unittest.TestCase):
         self.assertIn(out, document.Page([{"table":[["列"],[{"text":body,"ink":"red"}]]}],self.rule).markdown)
         formula = document.Page([{"math":"x+y","ink":"red"}], self.rule)
         self.assertEqual(formula.markdown, "$$\n\\textcolor{#C00000}{x+y}\n$$")
+
+    def test_optional_fields(self):
+        data = [{"solution": "甲"}, {"solution": "乙", "label": "法二"}, {"solution":"丙","label":""}]
+        before = json.dumps(data)
+        for mode, expected in (("source", ["法二"]), ("default", ["作答", "法二"]),
+                               ("fixed", ["作答", "作答"]), ("hidden", [])):
+            rule = rulebook.profile({"labels":{"solution":{"mode":mode, "value":"作答"}}})
+            out = document.Page(data, rule).markdown
+            self.assertEqual(re.findall(r"\*\*(.*?)\*\*", out), expected)
+            self.assertEqual(json.dumps(data), before)
+        self.assertEqual(document.Page(data[:1], self.rule).markdown, "**解**\n\n甲")
+        old = {k:v for k,v in self.rule.items() if k != "labels"}
+        self.assertEqual(document.Page(data[:1], rulebook.profile(old)).markdown, "甲")
+        self.assertNotIn("question", guide(self.rule)["defaults"])
+        self.assertNotIn("label", guide(self.rule, ["solution"])["solution"]["example"])
+        self.assertEqual(guide(self.rule)["defaults"]["proof"], "证")
+        self.assertNotIn("solution", guide(rulebook.preset("办公"))["defaults"])
+        self.assertEqual(len(rulebook.DEFAULT_LABELS), 17)
+        self.assertIn("default", schema(self.rule)["$defs"]["block"]["oneOf"][1]["properties"]["ink"]["enum"])
+        rule = rulebook.profile({"options":{"headingLevel":3}})
+        self.assertEqual(document.Page([{"heading":"甲"},{"heading":"乙","level":4}], rule).markdown, "### 甲\n\n#### 乙")
+        for invalid in [{"value":""},{"mode":"typo"},{"mode":"fixed","value":"<b>"}]:
+            with self.assertRaises(ValueError):
+                rulebook.profile({"labels":{"proof":invalid}})
+
+    def test_default_ink(self):
+        blocks = [{"solution":[{"text":"正文","ink":"default"}, "前【default:中 $x$】后",
+                  {"math":"y","ink":"default"}, {"table":[["顶"],[{"text":"原色","ink":"default"}]]}],
+                  "ink":"red", "label":""}]
+        for name in ("学术","彩笔","简洁"):
+            out = document.Page(blocks, rulebook.preset(name)).markdown
+            self.assertTrue(out.startswith("正文\n\n"))
+            self.assertIn("中 $x$",out)
+            self.assertIn("$$\ny\n$$",out)
+            self.assertNotIn("原色</span>",out)
+            self.assertNotIn("default",out)
+            if name != "简洁":
+                self.assertIn('>前</span>中 $x$<span',out)
+                self.assertIn('>后</span>',out)
 
     def test_local_ink(self):
         short = [r"当 $b\mid a$ 时，称 $b$ 是 $a$ 的一个【red:因数】。",

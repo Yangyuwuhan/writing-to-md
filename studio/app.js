@@ -87,8 +87,17 @@ const jsonExamples = {
     title: '示例 · 一元二次方程',
     blocks: [
       {question: '求 $x^2=4$ 的实数解。', label: '例 1'},
-      {solution: String.raw`$x=\pm 2$`, label: '解', ink: 'red'},
+      {solution: String.raw`$x=\pm 2$`, ink: 'red'},
       {table: [['$x$', '$x^2$'], ['$2$', '$4$'], ['$-2$', '$4$']]}
+    ]
+  },
+  defaults: {
+    title: '示例 · 省略标签与恢复笔色',
+    blocks: [
+      {question: '求 $x^2=4$ 的实数解。', label: '例 1'},
+      {solution: ['两边开方。', {text: '核对正负号。', ink: 'default'}, '所以【default:实数解】有两个。'], ink: 'red'},
+      {solution: '也可分解因式。', label: '法二'},
+      {solution: '代入检验。', label: ''}
     ]
   },
   blockInk: {
@@ -386,6 +395,8 @@ function loadProfile(id, replace = false) {
   if (!base) return
   selection = id
   profile = copy(replace ? base : (workspace.drafts[id] ?? base))
+  profile.labels ??= {}
+  profile.options.headingLevel ??= 2
   workspace.selection = id
   current = metadata(current) ? current : baseKey
   const sample = workspace.samples[id] ?? defaultSample()
@@ -501,12 +512,15 @@ function basicFields() {
   return [
     fontField,
     levels,
+    selectField('heading-level', '原稿章节默认级别', {'2':'H2','3':'H3','4':'H4'},
+      String(profile.options.headingLevel), value => optionChanged('headingLevel', Number(value)), '仅在 JSON 标题未指定 level 时使用。'),
     optionField('color', '笔迹颜色', colors, '整段同色让行内公式继承笔色。若阅读器显示公式源码，可选增强阅读器和公式单独着色，或去除颜色。'),
     optionField('table', '表格格式', tables, '自动模式按内容选择表格、数组或逐行展开。'),
     optionField('reader', '阅读器能力', readers, '按成稿使用的 Markdown 阅读器选择。'),
     button('恢复基础设置', () => {
       const defaults = profileBase(selection).options
       for (const key of ['font', 'level', 'color', 'table', 'reader']) profile.options[key] = defaults[key]
+      profile.options.headingLevel = defaults.headingLevel ?? 2
       updatePreviewFont()
       drawInspector()
       changed()
@@ -567,6 +581,7 @@ function deleteModule(key) {
     delete profile.modules[key]
     delete profile.options[key]
     delete profile.templates[key]
+    delete profile.labels[key]
     profile.enabled = profile.enabled.filter(item => item !== key)
     current = baseKey
     drawNav()
@@ -590,6 +605,24 @@ function ruleFields(key, rule) {
   const enabled = profile.enabled.includes(key)
   state.append(element('strong', enabled ? '已启用' : '未启用'), ' · ' + key)
   const fields = [state, layout]
+  const setting = own(profile.labels, key) ? profile.labels[key] : {mode: 'source', value: ''}
+  const modes = {source: '跟随原稿', default: '使用默认标签', fixed: '统一标签', hidden: '隐藏标签'}
+  fields.push(selectField('label-mode', '标签策略', modes, setting.mode, mode => {
+    profile.labels[key] = {mode, value: setting.value || rule.title}
+    drawInspector()
+    changed()
+    $('label-mode').focus()
+  }, '跟随原稿只显示显式标签。统一或隐藏会影响题号、人名等原始信息。'))
+  if (['default', 'fixed'].includes(setting.mode)) {
+    const input = textInput('default-label', setting.value, {limit: 160, required: true})
+    input.addEventListener('input', () => {
+      setting.value = input.value
+      changed()
+    })
+    fields.push(field('默认标签', input, setting.mode === 'default'
+      ? 'JSON 省略 label 时使用。原稿无标签可写 label: ""。'
+      : '替换原标签。显式空字符串仍隐藏该处标签。'))
+  }
   if (profile.options[key] === 'template') {
     const input = textInput('module-template', profile.templates[key], {multiline: true, limit: 5000})
     input.classList.add('mono')
@@ -609,6 +642,8 @@ function ruleFields(key, rule) {
   const actions = element('div', '', 'module-actions')
   actions.append(button('恢复显示方式', () => {
     const original = profileBase(selection)
+    if (original.labels && own(original.labels, key)) profile.labels[key] = copy(original.labels[key])
+    else delete profile.labels[key]
     const mode = original.options[key] ?? (rule.parent ? 'inherit' : 'plain')
     profile.options[key] = mode === 'inherit' && !rule.parent ? 'plain' : mode
     if (original.templates[key]) profile.templates[key] = original.templates[key]

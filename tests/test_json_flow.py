@@ -18,7 +18,7 @@ def main():
         file.write_text("[]", encoding="utf8")
         flow("page", "--page", "2", "--file", file)
         data = [{"question": "求 $x$。", "label": "例题"},
-                {"solution": [{"math": r"x=\frac{1}{2}"}, "唯一的解"], "ink": "red", "label": "解"},
+                {"solution": [{"math": r"x=\frac{1}{2}"}, "唯一的解"], "ink": "red"},
                 {"table": [["", "甲"], ["$E(X)$", "$np$"]]},
                 {"image": [10, 10, 600, 800], "old": "旧注", "doubt": "箭头"}]
         args = ("--page", "1", "--file", file)
@@ -60,6 +60,7 @@ def main():
             assert word in review
         original = (work / "final/note.md").read_text(encoding="utf8")
         assert original.count("<!-- page:") == 2 and "#### 例题" in original and "<span " in original
+        assert ">解</span>" in original and "label" not in json.loads(snapshot)["blocks"][1]
         preview = run("rules.py", "preview", "--work", work, "--file", stored).stdout.strip()
         assert preview in original
         run("rules.py", "save", "--preset", "简洁", "--out", work/"style.json", "--force")
