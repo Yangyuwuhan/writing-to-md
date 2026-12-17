@@ -158,7 +158,12 @@ class Documents(unittest.TestCase):
         self.assertIn("| 甲 | - |",render("pipe","类别|值\n甲|").markdown)
         self.assertIn("| - | 甲 |",render("pipe","| |甲|\n|---|---|\n|X|1|").markdown)
         self.assertIn(r"$P(A|B)$",render("pipe","甲|乙\n条件|$P(A|B)$").markdown)
-        self.assertIn(r"\begin{array}{|c|c|}",render("grid","X|0\nP|1").markdown)
+        self.assertNotIn("grid",rulebook.CHOICES["table"])
+        self.assertEqual(rulebook.profile({"options":{"table":"grid"}})["options"]["table"],"array")
+        short = render("array","X|0\nP|1").markdown
+        self.assertIn(r"\begin{array}{cc}", short)
+        self.assertEqual(short.count(r"\hline"),1)
+        self.assertEqual(short, render("array","$X$|$0$\n$P$|$1$").markdown)
         src = "flowchart LR\nA[甲] --> B[乙]"
         self.assertEqual(render("auto",src).markdown,"```mermaid\n"+src+"\n```")
         self.assertTrue(render("mermaid",[["甲"],["乙"]]).warnings)

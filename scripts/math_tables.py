@@ -33,9 +33,7 @@ def grid(text, mode, reader, warn):
 
 def format_rows(rows, mode, reader, warn):
     """Render already separated cells, including literal < and ^ in JSON."""
-    from table_sources import distribution, validate_html
-    if mode == "grid":
-        return "$$\n" + distribution(rows) + "\n$$"
+    from table_sources import validate_html
     if mode == "html":
         from html import escape
         def render_cell(cell):

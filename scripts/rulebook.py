@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 CATALOG = json.loads((Path(__file__).resolve().parents[1] / "assets/modules.json").read_text(encoding="utf8"))
-CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "mermaid", "grid", "html", "image", "array", "linear"),
+CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "mermaid", "html", "image", "array", "linear"),
            "color": ("block", "markers", "none", "full")}
 LAYOUTS = ("plain", "bold", "heading", "quote", "alert", "template")
 BASE = dict(color="block", table="auto", reader="math", font=16, level=4, headingLevel=2)
@@ -134,6 +134,8 @@ def profile(data):
         raise ValueError(f"未知选项 {sorted(set(opts) - set(options))}")
     options.update(opts)
     # Read old snapshots without exposing the retired option in new rules.
+    if options["table"] == "grid":
+        options["table"] = "array"
     if options["color"] == "text":
         options["color"] = "block"
     for k, bounds in {"level": (2, 4), "headingLevel": (2, 4), "font": (12, 24)}.items():

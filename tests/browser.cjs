@@ -39,14 +39,18 @@ async function main() {
     assert.ok(!/span style|\\textcolor/.test(await page.locator('#code').textContent()))
     await page.selectOption('#color','block')
     await page.locator('[data-rule="$table"]').click()
-    for (const [key,selector] of Object.entries({pipe:'table td',grid:'.katex',html:'th[rowspan="2"]',mermaid:'svg .node',image:'em'})) {
+    assert.equal(await page.locator('#table option[value=grid]').count(), 0)
+    for (const [key,selector] of Object.entries({pipe:'table td',array:'.katex',html:'th[rowspan="2"]',mermaid:'svg .node',image:'em'})) {
       await page.selectOption('#table',key)
       await page.selectOption('#json-sample', key)
       await page.locator('#live-preview '+selector).first().waitFor({state:'attached',timeout:8000})
         .catch(async e => { throw Error(key + ' ' + await page.locator('#diagnostics').innerText() + ' ' + e.message) })
       assert.equal(await page.locator('#live-preview .katex-error').count(),0)
       if (key === 'pipe') assert.equal(await page.locator('#live-preview tbody tr').first().locator('td').last().textContent(), '-')
-      if (key === 'grid') assert.equal(await page.locator('#live-preview .katex').count(), 1)
+      if (key === 'array') {
+        assert.equal(await page.locator('#live-preview .katex').count(), 1)
+        assert.ok((await page.locator('#code').textContent()).includes('\\begin{array}{ccc}'))
+      }
       if (key === 'html') assert.equal(await page.locator('#live-preview th[colspan="2"]').count(), 1)
       if (key === 'mermaid') assert.equal(await page.locator('#live-preview svg .node').count(), 4)
     }
@@ -151,7 +155,7 @@ async function main() {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), width)
     }
     assert.deepEqual(errors, [])
-    console.log('ok: pipe, grid, merged HTML, local Mermaid, crop, ink markers, math, JSON samples and import, editing, rule comparison, Markdown download, draft privacy, custom module, template, export, project apply, reload, responsive layout')
+    console.log('ok: pipe, array, merged HTML, local Mermaid, crop, ink markers, math, JSON samples and import, editing, rule comparison, Markdown download, draft privacy, custom module, template, export, project apply, reload, responsive layout')
   } finally {
     if (browser) await browser.close()
     if (server.exitCode === null && !server.signalCode) {

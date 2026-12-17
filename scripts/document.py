@@ -204,7 +204,7 @@ class Page:
             parts.append(tex)
         tex = "".join(parts)
         balanced(tex, path)
-        return "$$\n" + tex + "\n$$"
+        return tex
 
     def source_table(self, value, path, ink):
         if isinstance(value, list) and value and type(value[0]) is int:
@@ -258,6 +258,17 @@ class Page:
                       paint, match[2], flags=re.S)
         return tex[:match.start(2)] + body + tex[match.end(2):]
 
+    def table_cell(self, cell, path, ink, mode):
+        if mode == "array":
+            # Accept old distribution shorthand without treating prose as TeX.
+            value = cell.get("text") if isinstance(cell, dict) and set(cell) <= {"text", "ink"} else cell
+            if isinstance(value, str) and re.fullmatch(r"[A-Za-z]|[+-]?\d+(?:\.\d+|/\d+)?|\$[^$\n]+\$", value):
+                if isinstance(cell, dict):
+                    ink = color_of(cell, path, ink)
+                tex = value[1:-1] if value.startswith("$") else value
+                return "$" + self.equation(tex, path, ink) + "$"
+        return self.inline(cell, path, ink, cell=True)
+
     def table(self, data, path, ink, source=False):
         require(isinstance(data, list) and len(data) >= 2, path, "表头与数据至少两行")
         cfg = self.style["options"]
@@ -269,26 +280,7 @@ class Page:
             here = f"{path}[{i}]"
             require(isinstance(row, list) and row, here, "需要非空单元格数组")
             require(not rows or len(row) == len(rows[0]), here, "列数与首行不符，空格用空字符串")
-            if mode == "grid":
-                cells = []
-                for j, cell in enumerate(row):
-                    p = f"{here}[{j}]"
-                    shade = ink
-                    if isinstance(cell, dict) and "text" in cell and set(cell) <= {"text", "ink"}:
-                        shade = color_of(cell,p,ink)
-                        cell = cell["text"]
-                    tex = string(cell,p,empty=True).strip()
-                    if re.fullmatch(r"\$[^$]+\$",tex):
-                        tex = tex[1:-1]
-                    balanced(tex,p)
-                    tex = self.local_ink(tex,p,shade,math=True)
-                    if shade and tex:
-                        self.counts["ink"] += 1
-                        tex = self.math_color(shade, tex)
-                    cells.append(tex)
-                rows.append(cells)
-            else:
-                rows.append([self.inline(cell, f"{here}[{j}]", ink, cell=True) for j, cell in enumerate(row)])
+            rows.append([self.table_cell(cell, f"{here}[{j}]", ink, mode) for j, cell in enumerate(row)])
         return format_rows(rows, mode, cfg["reader"], self.warn)
 
     def image(self, box, path):
@@ -320,7 +312,7 @@ class Page:
         if label:
             label = self.inline(NUMBER.sub(r"\1\\.", label), path+".label", ink)
         if key == "math":
-            body = self.equation(value, sub, ink)
+            body = "$$\n" + self.equation(value, sub, ink) + "\n$$"
         elif key == "image":
             require("ink" not in item, path, "图片保留原色，无需 ink")
             body = self.image(value, sub)

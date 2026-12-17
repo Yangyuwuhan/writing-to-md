@@ -65,15 +65,3 @@ def array_source(text):
     if not width or len(rows) < 2 or any(len(re.split(r"(?<!\\)&", r)) != width for r in rows):
         raise ValueError("array 至少两行，列格式和各行列数必须一致")
     return text
-
-
-def distribution(rows):
-    def cell(s):
-        if s.startswith("$") and s.endswith("$") and not s.startswith("$$"):
-            s = s[1:-1]
-        if re.search(r"(?<!\\)&|\$|\\(?:begin|end|hline)\b|\\\\|<span", s):
-            raise ValueError("分布律每格只写单个数学表达式，复杂结构请直接提供 array 或原图")
-        return s
-    body = [" & ".join(cell(c) for c in row) for row in rows]
-    return (r"\begin{array}{|" + "c|"*len(rows[0]) + "}\n\\hline\n"
-            + "".join(line + r" \\ \hline" + "\n" for line in body) + r"\end{array}")

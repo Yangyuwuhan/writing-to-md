@@ -68,6 +68,6 @@ python scripts/flow.py start --input scans --style team.json
 | `level` | 2–4，标题式模块的井号个数 |
 | `reader` | `basic` 通用、`math` 支持数学、`enhanced` 支持扩展语法 |
 | `color` | `block` 默认着色、`markers` 仅保留颜色标记、`full` 公式单独着色、`none` 不保留颜色标记 |
-| `table` | `auto` 自动、`pipe` 管道、`mermaid` 流程图、`grid` 横竖线式、`html` 合并表、`image` 保留原图、`array` 数学数组、`linear` 展开 |
+| `table` | `auto` 自动、`pipe` 管道、`mermaid` 流程图、`html` 合并表、`image` 保留原图、`array` 数学数组、`linear` 展开 |
 
 `check` 校验规则结构并试排全部示例。它无法验证阅读器能力或判定手稿是否读对。自定义模板尤其需要下载样稿，在目标阅读器复查公式、段间距和空标签。

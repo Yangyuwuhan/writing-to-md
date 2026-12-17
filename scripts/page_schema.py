@@ -6,11 +6,10 @@ from rulebook import catalog, resolve_label
 TABLE_SAMPLES = {
     "pipe": ("管道表，空格保留分隔符，出稿补 -", "|项目|甲|乙|\n|数量|2||"),
     "mermaid": ("只录原稿已有箭头，写静态 Mermaid 流程图", "flowchart TD\nA[开始] --> B{通过}\nB -->|是| C[结束]"),
-    "grid": ("分布律，用 | 分列，单元格用纯数学式。可直接写 LaTeX array", "X|0|1\nP|1/3|2/3"),
     "html": ("合并格用 HTML rowspan / colspan，勿写样式", '<table><tr><th colspan="2">甲</th></tr><tr><td>1</td><td>2</td></tr></table>'),
     "image": ("原图千分比坐标 [左,上,右,下]，裁后复核边缘", [100, 150, 900, 680]),
     "auto": ("普通表用管道源码或二维数组。分布律用 array，流程用 flowchart，合并用 HTML，难辨用坐标裁图", "类别|值\n甲|$x$"),
-    "array": ("纯公式表，每格一个行内公式", "$X$|$0$\n$P$|$1$"),
+    "array": ("数学数组，首行下加横线。单字母和数值可简写，其余格用行内公式", "$X$|$0$\n$P$|$1$"),
     "linear": ("按行展开，首行为列名", "类别|值\n甲|$x$"),
 }
 

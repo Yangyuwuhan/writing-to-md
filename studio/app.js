@@ -19,16 +19,15 @@ function button(text, onClick, className = 'quiet') {
 const layouts = {plain: '普通段落', bold: '粗体标签', heading: '标题', quote: '引用块', alert: 'NOTE 提示框', template: '自定义模板'}
 const readers = {basic: '通用 · 兼容优先', math: '数学 · 支持表内公式', enhanced: '增强 · 支持公式着色与提示框'}
 const colors = {block: '默认着色', markers: '仅保留颜色标记', full: '公式单独着色', none: '不保留颜色标记'}
-const tables = {auto: '自动选择', pipe: '管道表', mermaid: '流程图 · Mermaid', grid: '横竖线式 · 分布律', html: '复杂表 · 合并单元格', image: '保留原图', array: '数学数组', linear: '按行展开'}
+const tables = {auto: '自动选择', pipe: '管道表', mermaid: '流程图 · Mermaid', html: '复杂表 · 合并单元格', image: '保留原图', array: '数学数组', linear: '按行展开'}
 const basics = {'$settings':'基础排版', '$color':'颜色', '$table':'表格'}
 const tableTips = {
   auto: '按内容选格式。明确的流程图、数学数组、HTML 和坐标保留原有结构。',
   pipe: '用 | 分隔列，空格在成稿中补 -。支持直接粘贴管道表。',
   mermaid: '用 flowchart TD 和箭头记录真实流程。普通行列数据无法推断箭头。',
-  grid: '适合分布律。用 | 分列、换行分行，或直接写 LaTeX array。',
   html: '用 HTML 的 rowspan 和 colspan 合并格。部分阅读器无法渲染表内公式。',
   image: '用原页千分比坐标 [左,上,右,下] 裁图。仅有文字时不会推测坐标。',
-  array: '全部格子都是行内公式时生成数学数组。',
+  array: '首行下加横线。单字母和数值可简写，其余格用行内公式。',
   linear: '按列名逐行展开，适合小屏幕。'
 }
 const reservedKeys = new Set(['reader', 'color', 'table', 'font', 'level', 'constructor', 'prototype'])
@@ -102,9 +101,9 @@ const jsonExamples = {
       {table: [['$x$', '$x^2$'], ['$2$', '$4$'], ['$-2$', '$4$']]}
     ]
   },
+  array: {title:'表格 · 数学数组', blocks:[{table:'$X$|$0$|$1$\n$P$|$\\frac13$|$\\frac23$'}]},
   pipe: {title:'表格 · 管道与空格', blocks:[{table:'项目|甲|乙\n数量|2|\n备注|【red:待核】|已核'}]},
   mermaid: {title:'表格 · Mermaid 流程图', blocks:[{table:'flowchart TD\nA[读取题目] --> B{条件充分}\nB -->|是| C[计算]\nB -->|否| D[补充条件]'}]},
-  grid: {title:'表格 · 横竖线分布律', blocks:[{table:String.raw`\begin{array}{|c|c|c|}\hline X&0&1\\\hline P&\frac13&\frac23\\\hline\end{array}`}]},
   html: {title:'表格 · 合并单元格', blocks:[{table:'<table><tr><th rowspan="2">班级</th><th colspan="2">人数</th></tr><tr><th>甲</th><th>乙</th></tr><tr><td>一班</td><td>12</td><td>13</td></tr></table>'}]},
   image: {title:'表格 · 原图裁切', blocks:[{table:[100,200,920,640],label:'表 1'}]},
   defaults: {
@@ -156,6 +155,7 @@ storage.workspaces ??= {}
 // Cached profiles can predate the removal of the text-only mode.
 for (const cache of [storage.library, ...Object.values(storage.workspaces).map(w => w?.drafts)]) {
   for (const rule of Object.values(cache ?? {})) {
+    if (rule?.options?.table === 'grid') rule.options.table = 'array'
     if (rule?.options?.color === 'text') rule.options.color = 'block'
   }
 }

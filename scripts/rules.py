@@ -49,6 +49,8 @@ def compose(rule, args):
         for field in ("modules", "templates", "options", "labels"):
             rule[field].pop(k, None)
         rule["enabled"] = [item for item in rule["enabled"] if item != k]
+    if rule["options"].get("table") == "grid":
+        raise ValueError("请使用数学数组 table=array")
     if rule["options"].get("color") == "text":
         raise ValueError("请选择 color=block、full 或 none")
     rule = rb.profile(rule)
