@@ -21,18 +21,18 @@ def guide(rule, requested=()):
         cues = {k: v["cue"] for k, v in active.items()
                 if v["cue"] and (k.lstrip("@") in rule["modules"]
                                  or "cue" in rule["overrides"].get(k.lstrip("@"), {}))}
-        return {"page": "JSON 数组。普通段落写字符串，结构块如 {\"heading\":\"标题\"}，可加 label、ink、doubt、old",
+        return {"page": "JSON 数组。普通段落写字符串，结构块如 {\"heading\":\"标题\"}，可加 label、ink、doubt、old。局部色如 一个【red:因数】",
                 "base": list(BASE), "modules": names, **({"cues": cues} if cues else {})}
     examples = {
         "heading": {"heading": "五、组合"},
-        "text": {"text": ["条件", {"text": "$x>0$", "ink": "blue"}]},
+        "text": {"text": "条件【blue:$x>0$】"},
         "math": {"math": r"\frac{a}{b}", "ink": "red"},
         "table": {"table": [["", "乙"], ["$X$", "$2$"]]},
         "image": {"image": [100, 150, 840, 720]},
     }
-    hints = {"heading": "可选 level 2–4", "text": "单色写字符串，局部色用片段数组",
-             "math": "单独公式，无美元符号。反斜线双写，局部色用 text 片段数组",
-             "table": "二维等宽字符串数组，第一行为表头。空格用空字符串，局部彩字留在原格的片段数组中，合并说明紧接表后写一次",
+    hints = {"heading": "可选 level 2–4", "text": "整块同色用 ink，局部色直接标在原位置",
+             "math": "单独公式，无美元符号。反斜线双写，局部色如 a+【red:b】",
+             "table": "二维等宽字符串数组，第一行为表头。空格用空字符串，局部彩字留在原格，如 正文【red:旁注】，合并说明紧接表后写一次",
              "image": "原图左、上、右、下坐标，0–1000 整数。自动裁图，可用 label 记录原图注"}
     return {k: {"cue": hints[k], "example": examples[k]} if k in BASE else
             {"cue": active[k]["cue"], "example": {k: "原文", "label": active[k]["title"]}}

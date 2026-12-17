@@ -74,6 +74,29 @@ class Documents(unittest.TestCase):
         self.assertEqual(len(set(outputs.values())), 3)
         self.assertEqual(json.dumps(data), before)
 
+    def test_local_ink(self):
+        short = [r"当 $b\mid a$ 时，称 $b$ 是 $a$ 的一个【red:因数】。",
+                 {"table": [["项目", "方法"], ["抽样", "有放回【red:旁注】"]]},
+                 {"math": r"\frac{【blue:a】}{b}"}]
+        long = [{"text": [r"当 $b\mid a$ 时，称 $b$ 是 $a$ 的一个", {"text":"因数","ink":"red"}, "。"]},
+                {"table": [["项目", "方法"], ["抽样", ["有放回", {"text":"旁注","ink":"red"}]]]},
+                {"math": [r"\frac{", {"text":"a","ink":"blue"}, "}{b}"]}]
+        for scene in rulebook.SCENES:
+            rule = rulebook.preset(scene)
+            self.assertEqual(document.Page(short, rule).markdown, document.Page(long, rule).markdown)
+        blocks = [{"note": "前【blue：中】后 $x+【green:2】$【red:与 $y$】", "ink":"purple"}]
+        full = document.Page(blocks, rulebook.preset("彩笔")).markdown
+        self.assertIn(r"\textcolor{green}{2}", full)
+        self.assertIn(r"\textcolor{red}{y}", full)
+        self.assertIn('1F6FEB">中</span>', full)
+        self.assertIn('6A1B9A">后', full)
+        self.assertIn("前中后 $x+2$与 $y$", document.Page(blocks, rulebook.preset("简洁")).markdown)
+        code = "`【red:字面】`"
+        self.assertEqual(document.Page([code], self.rule).markdown, code)
+        for text in ["【pink:x】","【red:】","【red:x","【blue:【red:x】】","【red:$x】$","$x【red:+y$】", "$【red:{x】}$"]:
+            with self.assertRaisesRegex(ValueError, r"blocks\[0\]"):
+                document.Page([text], self.rule)
+
     def test_tables(self):
         for scene in ("学术", "简洁", "彩笔"):
             row = ["取样", ["甲", {"text": "旁注", "ink": "red"}], "乙"]

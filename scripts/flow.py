@@ -201,7 +201,7 @@ def record_page(args: argparse.Namespace) -> dict:
         log_page_warnings(page, result.warnings)
         review = []
         if result.counts.get("table"):
-            review.append('核对表内上下标与笔色。局部旁注留在原格，如 ["正文",{"text":"旁注","ink":"red"}]。')
+            review.append('核对表内上下标与笔色。局部旁注留在原格，如 "正文【red:旁注】"。')
         if result.boxes:
             review.append("打开 draft/figures 下的裁图核对边缘、箭头和旁注。截断时扩大 image 框并重交。")
         return dict(page=page, transcript=str(path), counts=result.counts, review=review,

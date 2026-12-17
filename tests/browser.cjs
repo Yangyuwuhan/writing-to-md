@@ -30,6 +30,12 @@ async function main() {
     if (process.env.STUDIO_SCREENSHOT) await page.screenshot({path: process.env.STUDIO_SCREENSHOT})
     await page.selectOption('#source-format', 'json')
     await page.locator('#live-preview .katex').first().waitFor()
+    await page.selectOption('#json-sample', 'localInk')
+    await page.waitForFunction(() => document.querySelector('#live-preview').textContent.includes('因数'))
+    assert.equal(await page.locator('#live-preview span[style*="color"]').filter({hasText:'因数'}).count(), 1)
+    assert.equal(await page.locator('#live-preview .katex').count(), 4)
+    assert.equal(await page.locator('#live-preview .katex-error').count(), 0)
+    assert.ok(!(await page.locator('#code').textContent()).includes('【'))
     await page.selectOption('#json-sample', 'derivative')
     await page.waitForFunction(() => document.querySelector('#live-preview').textContent.includes('求导后可代入'))
 

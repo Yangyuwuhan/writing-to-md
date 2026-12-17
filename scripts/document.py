@@ -20,6 +20,17 @@ CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\ud800-\udfff]")
 NUMBER = re.compile(r"^(\d+)\.(?=\s|$)")
 
 
+LOCAL_INK = re.compile(r"【([a-z]+)[:：]")
+
+
+def balanced(tex, path):
+    balance = 0
+    for token in re.findall(r"\\.|[{}]", tex):
+        balance += (token == "{") - (token == "}")
+        require(balance >= 0, path, "公式花括号不匹配")
+    require(not balance, path, "公式花括号不匹配")
+
+
 def key_for(key):
     # Leave v2 custom IDs usable even if a later structural field has the same name.
     return "@" + key if key in RESERVED else key
@@ -117,6 +128,43 @@ class Page:
                 "独立公式请使用 math，行内公式使用 $...$")
         visible = hwlib.mask_code(text)
         require(len(re.findall(r"(?<!\\)\$", visible)) % 2 == 0, path, "行内公式未闭合")
+        return self.local_ink(text, path, ink)
+
+    def local_ink(self, text, path, ink, *, math=False):
+        visible = text if math else hwlib.mask_code(text, preserve_offsets=True)
+        parts, pending = [], []
+        start, inside = 0, math
+        for match in LOCAL_INK.finditer(visible):
+            color = match[1]
+            require(color in styles.INK, path, "未知局部笔色 " + color)
+            require(match.start() >= start, path, "局部笔色不可嵌套")
+            end = visible.find("】", match.end())
+            require(end >= 0, path, "局部笔色缺少右括号 】")
+            raw = text[match.end():end]
+            require(raw.strip() and "【" not in raw, path, "局部笔色内容为空或包含嵌套括号")
+            prefix = visible[start:match.start()]
+            pending.append(text[start:match.start()])
+            if not math and len(re.findall(r"(?<!\\)\${1,2}", prefix)) % 2:
+                inside = not inside
+            if inside:
+                require("$" not in raw, path, "局部笔色不能跨出公式")
+                balanced(raw, path)
+                self.counts["ink"] += 1
+                pending.append(self.math_color(color, raw))
+            else:
+                require(len(re.findall(r"(?<!\\)\${1,2}", raw)) % 2 == 0, path, "局部笔色须包含完整公式")
+                parts.append(self.paint_text("".join(pending), path, ink))
+                pending.clear()
+                parts.append(self.paint_text(raw, path, color))
+            start = end + 1
+        pending.append(text[start:])
+        tail = "".join(pending)
+        if math:
+            return tail
+        parts.append(self.paint_text(tail, path, ink))
+        return "".join(parts)
+
+    def paint_text(self, text, path, ink):
         if not ink or not text.strip():
             return text
         self.counts["ink"] += 1
@@ -141,16 +189,13 @@ class Page:
             require("$" not in tex, p, "math 内不用美元符号")
             require(not re.search(r"\n(?:eq|e\b|abla|u\b|eg|ot|ewcommand|orm|atural)", tex), p,
                     "疑似 LaTeX 被解析为换行，请双写反斜线")
+            tex = self.local_ink(tex, p, color, math=True)
             if color:
                 self.counts["ink"] += 1
                 tex = self.math_color(color, tex)
             parts.append(tex)
         tex = "".join(parts)
-        balance = 0
-        for token in re.findall(r"\\.|[{}]", tex):
-            balance += (token == "{") - (token == "}")
-            require(balance >= 0, path, "公式花括号不匹配")
-        require(not balance, path, "公式花括号不匹配")
+        balanced(tex, path)
         return "$$\n" + tex + "\n$$"
 
     def table(self, data, path, ink):

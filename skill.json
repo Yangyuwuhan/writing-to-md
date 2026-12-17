@@ -2,8 +2,8 @@
   "name": "writing-to-md",
   "files": {
     "SKILL.md": {
-      "sha256": "4572fca7ccc9c75d65db9c47410c6aac70f6fdf38498599fbed77237e0b8e47f",
-      "size": 2292
+      "sha256": "6132a17dc66529fce1bea517d80eb9b627fc4d392dace3d67fcfcff52f9b0bf1",
+      "size": 2356
     },
     "assets/modules.json": {
       "sha256": "93bbc91673ed43bf23c8fbb5528aafe4cb92114f622478d499a85cde5435b6e5",
@@ -22,8 +22,8 @@
       "size": 1075
     },
     "references/json.md": {
-      "sha256": "3574b72e25c056b46684ded0ec5fbc8ab913d9df15674535f18e27b8d69ac12e",
-      "size": 4474
+      "sha256": "88c4befbd8ea57584fa289596f6a26f1a65e518806285a9e1ed3a59abeaad583",
+      "size": 5419
     },
     "references/modules.md": {
       "sha256": "74e23c265b8904b618b1ec0409ab5e6ca6e198a57f5b0907d89c6b757ad2accb",
@@ -38,8 +38,8 @@
       "size": 7586
     },
     "references/prompts/recognize.md": {
-      "sha256": "845c3a2e045cfa7678bd1a7d1a4e800fc3c5f84ebf16d37810d0f60daef27879",
-      "size": 2178
+      "sha256": "41c149b7fed96fbd69e37232f9b1485bd130faf2861f5503c43ee07ceca59017",
+      "size": 2268
     },
     "references/styles.md": {
       "sha256": "8d229bc3b3b828f9670350a3cc1e8a244d1e1a81dd526e61a8ede7c6e6fb44c3",
@@ -82,16 +82,16 @@
       "size": 8695
     },
     "scripts/document.py": {
-      "sha256": "a5fbe65acedff5d87933cfa1a213b33361b5174a1549e3ec5c5a2baad0c3f890",
-      "size": 11501
+      "sha256": "ffc7cf795af20cf5e8745693ad8d41301c6ad498bd115e00e6e1cabcc8b16127",
+      "size": 13426
     },
     "scripts/finalize.py": {
       "sha256": "6f6cf66f455e8cd31ffa46ec37be2fd5b0d8e2c47c5fb8d127181afe28df6e50",
       "size": 9098
     },
     "scripts/flow.py": {
-      "sha256": "6bd2cf2c69e8decd77d5f0633f9881c3d0fc8cdfd010b1500b98f4bf633cbe8f",
-      "size": 15844
+      "sha256": "4749955bf89914f60ab0a76eab182091c74b6587c2b13bbb739237d16fc31518",
+      "size": 15828
     },
     "scripts/html_tables.py": {
       "sha256": "6a300d3ec01880372b3cc6e9267cf8531f08b6e5b1326890c83fd076e2292eb4",
@@ -118,8 +118,8 @@
       "size": 15929
     },
     "scripts/page_schema.py": {
-      "sha256": "15c426d994cdfb29835acd5e2f718c975e58271843e705e4585a726e385d4e63",
-      "size": 3699
+      "sha256": "d84da88ffabad733029f2dd23169e6804c2e280dc17f17b6268b4c2d8ab57122",
+      "size": 3731
     },
     "scripts/rulebook.py": {
       "sha256": "e5d32b9a0b71e3655510164b17edd2b3b3597ba3212145876f01fca9a9f9b91a",
@@ -138,8 +138,8 @@
       "size": 7396
     },
     "studio/app.js": {
-      "sha256": "3143285ea8924bb963ee343129c8fea9176caff8d962b2a5b57665d5c34aa066",
-      "size": 38196
+      "sha256": "8e5a0c9d728b2128a5ae00203c8c4598e19c03a738abf03664f11d2ac4d60187",
+      "size": 38504
     },
     "studio/deps/dompurify-3.5.1-LICENSE.txt": {
       "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",

@@ -91,6 +91,14 @@ const jsonExamples = {
       {table: [['$x$', '$x^2$'], ['$2$', '$4$'], ['$-2$', '$4$']]}
     ]
   },
+  localInk: {
+    title: '示例 · 局部笔色',
+    blocks: [
+      String.raw`当 $b\mid a$ 时，称 $b$ 是 $a$ 的一个【red:因数】。`,
+      {table: [['项目', '取值'], ['抽样', '有放回【red:（或大批量无放回）】']]},
+      {math: '(a+b)^2=a^2+【blue:2ab】+b^2'}
+    ]
+  },
   derivative: {
     title: '示例 · 导数笔记',
     blocks: [
