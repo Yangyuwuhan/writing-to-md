@@ -68,7 +68,7 @@ JSON 页报错时按 `blocks[0]` 等从零开始的位置修正，确认反斜�
 | `pandoc-attr` | `{.x}` 属性 | 删除属性 |
 | `html-tag` | 表格块外出现不支持的 HTML | 使用 Markdown、六色标记或独立的受限 HTML 表格 |
 | `grid-table` | grid 表 | 改管道表 |
-| `mermaid` | Mermaid 代码块 | 改文字说明或裁图 |
+| `mermaid` | 非静态流程图、围栏或符号错误 | 检查方向、箭头、括号和围栏，删除交互语句，必要时裁图 |
 | `tikz` | TikZ 命令 | 裁图，不写绘图代码 |
 | `unbalanced-span` | `<span>` 数量不匹配 | 补齐或删除 |
 | `bad-color` | 颜色不在六色板 | 改用规定色值 |

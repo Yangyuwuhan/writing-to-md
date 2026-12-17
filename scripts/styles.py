@@ -43,8 +43,14 @@ def formatters(style, warnings):
             warnings.append(msg)
 
     def color_mode():
+        if cfg["color"] == "markers":
+            return "markers"
         if cfg["color"] == "none":
             return "none"
+        if cfg["color"] == "block":
+            if cfg["reader"] == "basic":
+                warn("默认着色保留原笔色，通用阅读器可能无法显示 span 内的公式")
+            return "block"
         if cfg["reader"] == "basic":
             warn("通用模式不着色，笔迹颜色保留在源稿中")
             return "none"
@@ -58,6 +64,8 @@ def formatters(style, warnings):
             raise ValueError("未知公式颜色 " + color)
         # Standalone math and explicit subexpressions have no inline parent.
         mode = color_mode()
+        if mode == "markers":
+            return f"【{color}:{value}】"
         if mode == "block":
             return r"\textcolor{#" + INK[color] + "}{" + value + "}"
         if mode == "full":
@@ -71,6 +79,8 @@ def formatters(style, warnings):
         mode = color_mode()
         if mode == "none":
             return raw
+        if mode == "markers":
+            return f"【{color}:{raw}】"
         if mode == "block":
             if "$" in FORMULA.sub("", raw):
                 raise ValueError("着色范围须包含完整公式")
@@ -138,7 +148,7 @@ def formatters(style, warnings):
         if mode == "alert" and cfg["reader"] != "enhanced":
             mode = "quote"
             warn("当前模式将提示框改为普通引用")
-        if mode in ("quote", "alert") and any(s in content for s in ("$$", "| ---", "> [!", "<table")):
+        if mode in ("quote", "alert") and any(s in content for s in ("$$", "| ---", "> [!", "<table", "```mermaid")):
             mode = "bold"
             warn("含块公式、表格或嵌套提示的引用改用粗体标签")
         head = {"plain": label, "heading": "#" * cfg["level"] + " " + label}.get(mode, "**" + label + "**")

@@ -9,7 +9,7 @@ description: 将手写图片、扫描件或 PDF 忠实转录成带公式、表�
 
 ## 转录流程
 
-1. 打开 `assets/selftest.png` 读出 SELFTEST 编号。运行 `python scripts/flow.py start --input "<扫描件>" --work "<新项目>"`，可加 `--style "<规则.json>"`。读取返回的 `schema` 和 `page_list`。只用当前规则列出的模块，按需查单项 `python scripts/rules.py schema --work "<项目>" --module table`。无需通读模块库。
+1. 打开 `assets/selftest.png` 读出 SELFTEST 编号。运行 `python scripts/flow.py start --input "<扫描件>" --work "<新项目>"`，可加 `--style "<规则.json>"`。读取返回的 `schema` 和 `page_list`。只用当前规则列出的模块，按需查单项 `python scripts/rules.py schema --work "<项目>" --module table`。表格按 `schema.table` 偏好选源码或裁图。颜色可查 `--module color`，无论成稿模式都保留源稿笔色。
 2. 按[逐页识别](references/prompts/recognize.md)打开每张页图。每页只写一个 UTF-8 JSON 数组，空白页为 `[]`。普通段落用字符串，明确的结构用同名键，原标签与 `schema.defaults` 一致时省略 `label`，特殊题号和标签照录。原稿无标签却有默认时写 `"label":""`。普通笔色省略 `ink`，彩色父块内恢复普通笔色用 `default`。例子只说明格式。
 
 ```json

@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 
 CATALOG = json.loads((Path(__file__).resolve().parents[1] / "assets/modules.json").read_text(encoding="utf8"))
-CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "array", "linear"),
-           "color": ("block", "none", "full")}
+CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "mermaid", "grid", "html", "image", "array", "linear"),
+           "color": ("block", "markers", "none", "full")}
 LAYOUTS = ("plain", "bold", "heading", "quote", "alert", "template")
 BASE = dict(color="block", table="auto", reader="math", font=16, level=4, headingLevel=2)
 LEGACY = {"question", "solution", "annotation", "note", "supplement", "summary", "figure"}

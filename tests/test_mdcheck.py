@@ -19,7 +19,7 @@ def check_forbidden_syntax() -> None:
 [^1]: 说明。
 
 ```mermaid
-graph TD; A-->B
+graph TD; A-->B; click A "https://example.invalid"
 ```
 
 \\begin{tikzpicture}

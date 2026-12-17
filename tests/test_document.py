@@ -147,6 +147,41 @@ class Documents(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"blocks\[0\]"):
                 document.Page([text], self.rule)
 
+    def test_table_sources(self):
+        def render(mode, data, **opt):
+            style = rulebook.profile({"options":{"table":mode, **opt}})
+            return document.Page([{"table":data}],style)
+        for mode in rulebook.CHOICES["table"]:
+            style = rulebook.profile({"options":{"table":mode}})
+            sample = guide(style,["table"])["table"]["example"]
+            self.assertTrue(document.Page([sample],style).markdown)
+        self.assertIn("| 甲 | - |",render("pipe","类别|值\n甲|").markdown)
+        self.assertIn("| - | 甲 |",render("pipe","| |甲|\n|---|---|\n|X|1|").markdown)
+        self.assertIn(r"$P(A|B)$",render("pipe","甲|乙\n条件|$P(A|B)$").markdown)
+        self.assertIn(r"\begin{array}{|c|c|}",render("grid","X|0\nP|1").markdown)
+        src = "flowchart LR\nA[甲] --> B[乙]"
+        self.assertEqual(render("auto",src).markdown,"```mermaid\n"+src+"\n```")
+        self.assertTrue(render("mermaid",[["甲"],["乙"]]).warnings)
+        self.assertTrue(render("image",[10,20,950,990]).boxes)
+        html = '<table><tr><td rowspan="2">甲</td><td>1</td></tr><tr><td>2</td></tr></table>'
+        self.assertEqual(render("auto",html).markdown,html)
+        for bad in ["flowchart LR\nA --> B\nclick B test","flowchart TD\nA --> B[",
+                    html.replace('rowspan="2"','rowspan="3"'),html.replace("甲","<script>1</script>"),
+                    "甲|乙\n1|2|3",r"\begin{array}{cc}X&1\\P\end{array}",[1,1,0,3]]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError,r"blocks\[0\].table"):
+                render("auto",bad)
+
+    def test_markers(self):
+        rule = rulebook.profile({"options":{"color":"markers","reader":"basic"}})
+        data = [{"text":"甲 $x$ 乙","ink":"red"}, {"math":"a+【green:b】"},
+                {"table":"类别|值\n甲|【blue:蓝】"}]
+        out = document.Page(data,rule).markdown
+        self.assertIn("【red:甲 $x$ 乙】",out)
+        self.assertIn("【green:b】",out)
+        self.assertIn("【blue:蓝】",out)
+        self.assertNotRegex(out,r"span|textcolor")
+        self.assertEqual(guide(rule,["color"])["color"]["mode"],"markers")
+
     def test_tables(self):
         for scene in ("学术", "简洁", "彩笔"):
             row = ["取样", ["甲", {"text": "旁注", "ink": "red"}], "乙"]
@@ -155,7 +190,7 @@ class Documents(unittest.TestCase):
             self.assertLess(result.markdown.index("甲"), result.markdown.index("旁注"))
             self.assertLess(result.markdown.index("旁注"), result.markdown.index("乙"))
         p = document.Page([{"table": [["", "类别"], ["^", "<"]]}], self.rule)
-        self.assertIn("|  | 类别 |", p.markdown)
+        self.assertIn("| - | 类别 |", p.markdown)
         self.assertIn("| ^ | < |", p.markdown)
         p = document.Page([{"table": [["$x$", "$P$"], ["$1$", r"$\frac12$"]]}], self.rule)
         self.assertIn(r"\begin{array}", p.markdown)

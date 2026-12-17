@@ -33,6 +33,22 @@ def grid(text, mode, reader, warn):
 
 def format_rows(rows, mode, reader, warn):
     """Render already separated cells, including literal < and ^ in JSON."""
+    from table_sources import distribution, validate_html
+    if mode == "grid":
+        return "$$\n" + distribution(rows) + "\n$$"
+    if mode == "html":
+        from html import escape
+        def render_cell(cell):
+            return re.sub(r'<span style="color:#[A-F0-9]{6}">|</span>|[^<]+|<',
+                          lambda m: m[0] if m[0].startswith(("<span ", "</span>")) else escape(m[0], quote=False), cell)
+        lines = []
+        for i,row in enumerate(rows):
+            tag = "td" if i else "th"
+            lines.append("<tr>" + "".join(f"<{tag}>{render_cell(c)}</{tag}>" for c in row) + "</tr>")
+        return validate_html("<table>\n" + "\n".join(lines) + "\n</table>")
+    if mode in ("mermaid", "image"):
+        warn("已有行列数据缺少箭头或裁图坐标，保留数据并自动排版，未推断关系")
+        mode = "auto"
     text = "\n".join(c for row in rows for c in row)
     cells = [c for row in rows for c in row]
     pure = all(re.fullmatch(r"\$[^$]+\$", c) for c in cells)
@@ -45,7 +61,7 @@ def format_rows(rows, mode, reader, warn):
     if mode == "array" and (not pure or any("&" in c or r"\begin" in c for c in cells)):
         warn("数学数组只接受全部为行内公式的单元格，混合表已展开")
         mode = "linear"
-    if mode == "pipe" and ("$$" in text or any("|" in c for c in cells)):
+    if mode == "pipe" and ("$$" in text or any(re.search(r"(?<!\\)\|", c) for c in cells)):
         warn("单元格含块公式或竖线，已按行展开")
         mode = "linear"
     if mode == "array":
@@ -53,6 +69,9 @@ def format_rows(rows, mode, reader, warn):
         body[0] += " " + r"\\ \hline"
         return "$$\n\\begin{array}{" + "c"*len(rows[0]) + "}\n" + body[0] + "\n" + " \\\\\n".join(body[1:]) + "\n\\end{array}\n$$"
     if mode == "pipe":
+        if any(not c.strip() for row in rows for c in row):
+            warn("管道表的空格已用 - 占位，原始空值保留在源稿")
+            rows = [[c if c.strip() else "-" for c in row] for row in rows]
         rows = [rows[0], ["---"] * len(rows[0]), *rows[1:]]
         return "\n".join("| " + " | ".join(row) + " |" for row in rows)
     def field(key, cell):

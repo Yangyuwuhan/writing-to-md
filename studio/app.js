@@ -18,8 +18,19 @@ function button(text, onClick, className = 'quiet') {
 
 const layouts = {plain: '普通段落', bold: '粗体标签', heading: '标题', quote: '引用块', alert: 'NOTE 提示框', template: '自定义模板'}
 const readers = {basic: '通用 · 兼容优先', math: '数学 · 支持表内公式', enhanced: '增强 · 支持公式着色与提示框'}
-const colors = {block: '整段同色', full: '公式单独着色', none: '去除颜色'}
-const tables = {auto: '自动选择', array: '数学数组', linear: '按行展开', pipe: 'Markdown 管道表格'}
+const colors = {block: '默认着色', markers: '仅保留颜色标记', full: '公式单独着色', none: '不保留颜色标记'}
+const tables = {auto: '自动选择', pipe: '管道表', mermaid: '流程图 · Mermaid', grid: '横竖线式 · 分布律', html: '复杂表 · 合并单元格', image: '保留原图', array: '数学数组', linear: '按行展开'}
+const basics = {'$settings':'基础排版', '$color':'颜色', '$table':'表格'}
+const tableTips = {
+  auto: '按内容选格式。明确的流程图、数学数组、HTML 和坐标保留原有结构。',
+  pipe: '用 | 分隔列，空格在成稿中补 -。支持直接粘贴管道表。',
+  mermaid: '用 flowchart TD 和箭头记录真实流程。普通行列数据无法推断箭头。',
+  grid: '适合分布律。用 | 分列、换行分行，或直接写 LaTeX array。',
+  html: '用 HTML 的 rowspan 和 colspan 合并格。部分阅读器无法渲染表内公式。',
+  image: '用原页千分比坐标 [左,上,右,下] 裁图。仅有文字时不会推测坐标。',
+  array: '全部格子都是行内公式时生成数学数组。',
+  linear: '按列名逐行展开，适合小屏幕。'
+}
 const reservedKeys = new Set(['reader', 'color', 'table', 'font', 'level', 'constructor', 'prototype'])
 const initialTemplate = '{{label}}\n\n{{body}}'
 const storageKey = 'wtm.studio.v2'
@@ -91,6 +102,11 @@ const jsonExamples = {
       {table: [['$x$', '$x^2$'], ['$2$', '$4$'], ['$-2$', '$4$']]}
     ]
   },
+  pipe: {title:'表格 · 管道与空格', blocks:[{table:'项目|甲|乙\n数量|2|\n备注|【red:待核】|已核'}]},
+  mermaid: {title:'表格 · Mermaid 流程图', blocks:[{table:'flowchart TD\nA[读取题目] --> B{条件充分}\nB -->|是| C[计算]\nB -->|否| D[补充条件]'}]},
+  grid: {title:'表格 · 横竖线分布律', blocks:[{table:String.raw`\begin{array}{|c|c|c|}\hline X&0&1\\\hline P&\frac13&\frac23\\\hline\end{array}`}]},
+  html: {title:'表格 · 合并单元格', blocks:[{table:'<table><tr><th rowspan="2">班级</th><th colspan="2">人数</th></tr><tr><th>甲</th><th>乙</th></tr><tr><td>一班</td><td>12</td><td>13</td></tr></table>'}]},
+  image: {title:'表格 · 原图裁切', blocks:[{table:[100,200,920,640],label:'表 1'}]},
   defaults: {
     title: '示例 · 省略标签与恢复笔色',
     blocks: [
@@ -398,7 +414,7 @@ function loadProfile(id, replace = false) {
   profile.labels ??= {}
   profile.options.headingLevel ??= 2
   workspace.selection = id
-  current = metadata(current) ? current : baseKey
+  current = own(basics,current) || metadata(current) ? current : baseKey
   const sample = workspace.samples[id] ?? defaultSample()
   currentSample = sample.startsWith('module:') && !metadata(sample.slice(7)) ? defaultSample() : sample
   refreshProfiles()
@@ -417,13 +433,14 @@ function selectRule(key) {
   current = key
   drawNav()
   drawInspector()
-  if (key !== baseKey) selectSample('module:' + key)
+  if (!own(basics,key)) selectSample('module:' + key)
+  else if (key !== baseKey && sourceFormat === 'markdown') selectSample('special:' + key.slice(1))
 }
 
 function drawNav() {
   const nav = $('nav')
   const scroll = nav.scrollTop
-  const groups = new Map([['', [baseKey]]])
+  const groups = new Map([['', Object.keys(basics)]])
   for (const key of Object.keys(currentModules())) {
     const {group} = metadata(key)
     if (!groups.has(group)) groups.set(group, [])
@@ -434,8 +451,8 @@ function drawNav() {
     const area = element('div', '', 'rule-group')
     if (group) area.append(element('h3', group))
     for (const key of keys) {
-      const isBasic = key === baseKey
-      const title = isBasic ? '基础排版' : labelFor(key)
+      const isBasic = own(basics,key)
+      const title = isBasic ? basics[key] : labelFor(key)
       const row = element('div', '', 'rule-row' + (key === current ? ' selected' : ''))
       const select = button('', () => {
         selectRule(key)
@@ -445,7 +462,7 @@ function drawNav() {
       select.dataset.rule = key
       select.title = title
       if (key === current) select.setAttribute('aria-current', 'true')
-      const icon = element('span', icons[isBasic ? 'base' : key] ?? '·', 'rule-icon')
+      const icon = element('span', icons[key === baseKey ? 'base' : isBasic ? key.slice(1) : key] ?? '·', 'rule-icon')
       icon.setAttribute('aria-hidden', 'true')
       select.append(icon, element('span', title, 'rule-text'))
       row.append(select)
@@ -514,12 +531,10 @@ function basicFields() {
     levels,
     selectField('heading-level', '原稿章节默认级别', {'2':'H2','3':'H3','4':'H4'},
       String(profile.options.headingLevel), value => optionChanged('headingLevel', Number(value)), '仅在 JSON 标题未指定 level 时使用。'),
-    optionField('color', '笔迹颜色', colors, '整段同色让行内公式继承笔色。若阅读器显示公式源码，可选增强阅读器和公式单独着色，或去除颜色。'),
-    optionField('table', '表格格式', tables, '自动模式按内容选择表格、数组或逐行展开。'),
     optionField('reader', '阅读器能力', readers, '按成稿使用的 Markdown 阅读器选择。'),
     button('恢复基础设置', () => {
       const defaults = profileBase(selection).options
-      for (const key of ['font', 'level', 'color', 'table', 'reader']) profile.options[key] = defaults[key]
+      for (const key of ['font', 'level', 'reader']) profile.options[key] = defaults[key]
       profile.options.headingLevel = defaults.headingLevel ?? 2
       updatePreviewFont()
       drawInspector()
@@ -655,12 +670,28 @@ function ruleFields(key, rule) {
   return [...fields, actions]
 }
 
+function specialFields(key) {
+  const color = key === 'color'
+  const value = profile.options[key]
+  const tips = {block:'按原笔色整段着色，部分阅读器可能不解析 span 内公式。', markers:'保留【red:原文】等可读标记，不生成着色样式。', full:'增强阅读器下使用独立的数学颜色指令。', none:'移除成稿里的颜色和标记，保留原始 JSON。'}
+  const select = selectField(key, color ? '笔迹颜色' : '优先格式', color ? colors : tables, value, v => {
+    optionChanged(key, v)
+    drawInspector()
+    $(key).focus()
+  }, (color ? tips : tableTips)[value])
+  const reset = button('恢复预设', () => {
+    optionChanged(key, profileBase(selection).options[key])
+    drawInspector()
+  })
+  return [select, element('p', color ? '切换到 JSON 页的「局部笔色」可对照效果。' : '可在 JSON 页选择相应表格示例。改变格式不会重写当前源稿。', 'module-state'), reset]
+}
+
 function drawInspector() {
   const rule = metadata(current)
   $('inspector-group').textContent = rule?.group ?? '全局设置'
-  $('title').textContent = rule?.title ?? '基础排版'
+  $('title').textContent = rule?.title ?? basics[current]
   $('intro').textContent = rule ? '设置识别提示与 Markdown 显示方式。' : '这些设置应用于整份转录稿。'
-  $('panel').replaceChildren(...(rule ? ruleFields(current, rule) : basicFields()))
+  $('panel').replaceChildren(...(rule ? ruleFields(current, rule) : current === baseKey ? basicFields() : specialFields(current.slice(1))))
 }
 
 function addRule() {
@@ -744,16 +775,20 @@ function markdownPreview(value) {
   while (value.includes(token)) token += 'X'
   const source = value
     .replace(/^> \[!NOTE\]\s*$/gm, '> **WTMNOTE**\n>')
-    .replace(/\$\$[\s\S]+?\$\$|(?<!\\)\$[^$\n]+?\$/g, formula => {
+    .replace(/^```mermaid[^\n]*\n[\s\S]*?^```\s*$|\$\$[\s\S]+?\$\$|(?<!\\)\$[^$\n]+?\$/gm, formula => {
+      if (formula.startsWith('```mermaid')) return formula
       math.push(formula)
       return token + math.length + 'Z'
     })
   const options = {
     ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'blockquote', 'pre', 'code', 'strong', 'em', 'del', 'hr', 'a', 'ul', 'li', 'ol', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br', 'img', 'input'],
-    ALLOWED_ATTR: ['alt', 'style', 'type', 'checked', 'disabled', 'start', 'title'],
+    ALLOWED_ATTR: ['alt', 'style', 'rowspan', 'colspan', 'class', 'type', 'checked', 'disabled', 'start', 'title'],
     RETURN_DOM_FRAGMENT: true
   }
   const content = DOMPurify.sanitize(marked.parse(source, {gfm: true}), options)
+  for (const item of content.querySelectorAll('[class]')) {
+    if (!item.matches('pre > code.language-mermaid')) item.removeAttribute('class')
+  }
   for (const item of content.querySelectorAll('[style]')) {
     const color = item.style.color
     item.removeAttribute('style')
@@ -802,6 +837,35 @@ function markdownPreview(value) {
   return root
 }
 
+let mermaidReady
+async function renderCharts(serial) {
+  const nodes = document.querySelectorAll('#live-preview pre > code.language-mermaid')
+  if (!nodes.length) return
+  mermaidReady ??= new Promise((resolve,reject) => {
+    const script = document.createElement('script')
+    script.src = 'deps/mermaid.min.js'
+    script.onload = () => resolve(window.mermaid)
+    script.onerror = () => reject(Error('本地 Mermaid 加载失败'))
+    document.head.append(script)
+  })
+  const engine = await mermaidReady
+  if (serial !== requestSerial) return
+  engine.initialize({startOnLoad:false, securityLevel:'strict', htmlLabels:false, suppressErrorRendering:true})
+  const copies = document.querySelectorAll('#preview pre > code.language-mermaid')
+  for (const [i,node] of nodes.entries()) {
+    const source = node.textContent.trim()
+    if (!/^(flowchart|graph)\s+(TD|TB|BT|RL|LR)\b/i.test(source) || /%%\{|(?:^|;)\s*click\b/im.test(source)) throw Error('只支持静态流程图')
+    for (const [j,target] of [node,copies[i]].entries()) {
+      if (serial !== requestSerial) return
+      const {svg} = await engine.render('chart'+serial+'x'+i+'x'+j,source)
+      if (serial !== requestSerial) return
+      const box = element('div','','table-wrap')
+      box.innerHTML = svg
+      target.parentElement.replaceWith(box)
+    }
+  }
+}
+
 function updateOutput(markdown) {
   const formatted = markdownPreview(markdown)
   $('preview').replaceChildren(formatted.cloneNode(true))
@@ -833,6 +897,8 @@ function scheduleRender(delay = 135) {
       const result = await request('render', payload, controller.signal)
       if (serial !== requestSerial) return
       updateOutput(result.markdown)
+      await renderCharts(serial)
+      if (serial !== requestSerial) return
       showDiagnostics(result.warnings)
       setRenderState(result.warnings.length ? '预览已更新 · 有排版提示' : '预览已更新')
       allowMarkdownActions(true)

@@ -18,7 +18,7 @@ def check_handbook():
         opt = rule["options"]
         expected = [scene, str(len(rule["enabled"])), "通用＋"+rb.SCENES[scene],
                     {"basic":"通用","math":"数学","enhanced":"增强"}[opt["reader"]],
-                    {"block":"整段同色","none":"去除颜色","full":"公式单独着色"}[opt["color"]],
+                    {"block":"默认着色","none":"不保留颜色标记","full":"公式单独着色"}[opt["color"]],
                     {"auto":"自动","linear":"按行展开"}[opt["table"]],str(opt["level"]),str(opt["font"])]
         assert "| " + " | ".join(expected) + " |" in source, scene
     covered = set()

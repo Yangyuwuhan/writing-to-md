@@ -3,6 +3,18 @@ from document import BASE, INK_VALUES, key_for
 from rulebook import catalog, resolve_label
 
 
+TABLE_SAMPLES = {
+    "pipe": ("管道表，空格保留分隔符，出稿补 -", "|项目|甲|乙|\n|数量|2||"),
+    "mermaid": ("只录原稿已有箭头，写静态 Mermaid 流程图", "flowchart TD\nA[开始] --> B{通过}\nB -->|是| C[结束]"),
+    "grid": ("分布律，用 | 分列，单元格用纯数学式。可直接写 LaTeX array", "X|0|1\nP|1/3|2/3"),
+    "html": ("合并格用 HTML rowspan / colspan，勿写样式", '<table><tr><th colspan="2">甲</th></tr><tr><td>1</td><td>2</td></tr></table>'),
+    "image": ("原图千分比坐标 [左,上,右,下]，裁后复核边缘", [100, 150, 900, 680]),
+    "auto": ("普通表用管道源码或二维数组。分布律用 array，流程用 flowchart，合并用 HTML，难辨用坐标裁图", "类别|值\n甲|$x$"),
+    "array": ("纯公式表，每格一个行内公式", "$X$|$0$\n$P$|$1$"),
+    "linear": ("按行展开，首行为列名", "类别|值\n甲|$x$"),
+}
+
+
 def select(rule, requested):
     items = catalog(rule)
     active = {key_for(k): items[k] for k in rule["enabled"]}
@@ -14,7 +26,15 @@ def select(rule, requested):
 
 
 def guide(rule, requested=()):
+    if requested and "color" in requested:
+        other = [k for k in requested if k != "color"]
+        details = guide(rule, other) if other else {}
+        details["color"] = {"mode": rule["options"]["color"], "ink": list(INK_VALUES),
+                            "cue": "普通笔色省略，整块用 ink，局部在原位标记。default 恢复正文色",
+                            "example": {"text": "由【blue:定义】可得 $x=2$。", "ink": "red"}}
+        return details
     keys, active = select(rule, requested)
+    mode = rule["options"]["table"]
     if not requested:
         names = {k: item["title"] for k, item in active.items()}
         cues = {k: v["cue"] for k, v in active.items()
@@ -22,17 +42,17 @@ def guide(rule, requested=()):
                                  or "cue" in rule["overrides"].get(k.lstrip("@"), {}))}
         defaults = {k: v for k in active if (v := resolve_label(rule, k.lstrip("@"), None))}
         return {"page": "JSON 数组。普通段落写字符串，结构块如 {\"heading\":\"标题\"}，同 defaults 省略 label，其他标签照录。无标签但有默认时写空串。普通笔色省略",
-                "base": list(BASE), "modules": names, **({"defaults": defaults} if defaults else {}), **({"cues": cues} if cues else {})}
+                "base": list(BASE), "table": mode, "color": rule["options"]["color"], "modules": names, **({"defaults": defaults} if defaults else {}), **({"cues": cues} if cues else {})}
     examples = {
         "heading": {"heading": "五、组合"},
         "text": {"text": "条件【blue:$x>0$】"},
         "math": {"math": r"\frac{a}{b}", "ink": "red"},
-        "table": {"table": [["", "乙"], ["$X$", "$2$"]]},
+        "table": {"table": TABLE_SAMPLES[mode][1]},
         "image": {"image": [100, 150, 840, 720]},
     }
     hints = {"heading": f"可选 level 2–4，默认 {rule['options']['headingLevel']}", "text": "整块同色用 ink，局部色直接标在原位置",
              "math": "单独公式，无美元符号。反斜线双写，局部色如 a+【red:b】",
-             "table": "二维等宽字符串数组，第一行为表头。空格用空字符串，局部彩字留在原格，如 正文【red:旁注】，合并说明紧接表后写一次",
+             "table": TABLE_SAMPLES[mode][0],
              "image": "原图左、上、右、下坐标，0–1000 整数。自动裁图，可用 label 记录原图注"}
     return {k: {"cue": hints[k], "example": examples[k]} if k in BASE else
             {"cue": active[k]["cue"], "example": {k: "原文"},
@@ -42,6 +62,8 @@ def guide(rule, requested=()):
 
 def schema(rule, requested=()):
     """Structural contract. Runtime adds page, math and table consistency checks."""
+    if requested and "color" in requested:
+        requested = [k for k in requested if k != "color"] or ["text"]
     keys, active = select(rule, requested)
     text = {"type": "string", "minLength": 1}
     ink = {"enum": list(INK_VALUES)}
@@ -57,21 +79,24 @@ def schema(rule, requested=()):
     piece = obj("text", text, {"ink": ink})
     rich = {"oneOf": [text, array({"oneOf": [text, piece]})]}
     cell = {"oneOf": [{"type": "string"}, piece, rich["oneOf"][1]]}
+    box = dict(array({"type": "integer", "minimum": 0, "maximum": 1000}, 4), maxItems=4)
     branches = [text]
     for k in keys:
         attrs = dict(meta)
         if k in active:
             value = {"oneOf": [text, array({"$ref": "#/$defs/block"})]}
         elif k == "table":
-            value = array(array(cell), 2)
+            value = {"oneOf": [text, array(array(cell), 2), box]}
         elif k == "image":
-            value = dict(array({"type": "integer", "minimum": 0, "maximum": 1000}, 4), maxItems=4)
+            value = box
             del attrs["ink"]
         else:
             value = rich
             if k == "heading":
                 attrs["level"] = {"enum": [2, 3, 4]}
         branch = obj(k, value, attrs)
+        if k == "table":
+            branch["description"] = TABLE_SAMPLES[rule["options"]["table"]][0]
         if k in active:
             branch["description"] = active[k]["cue"]
             default = resolve_label(rule, k.lstrip("@"), None)

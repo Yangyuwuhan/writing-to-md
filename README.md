@@ -18,7 +18,9 @@ python scripts/studio.py --open
 
 在浏览器选择「学术」查看题解和公式，切换「办公」查看会议与行动项。尝试编辑示例、切换阅读和 Markdown、下载样稿，用惯用阅读器复查。用完在终端按 Ctrl+C。端口冲突时加 `--port 0`。
 
-工作室通过本机回环地址调用与出稿相同的 Python 渲染器。目录内附 Marked、DOMPurify、KaTeX 及其许可证，运行时无需联网、Node 或额外安装前端依赖。浏览器提供近似预览，字号仅影响预览，最终显示由阅读器决定。直接打开 HTML 文件不会启动渲染器。
+工作室通过本机回环地址调用与出稿相同的 Python 渲染器。目录内附 Marked、DOMPurify、KaTeX、Mermaid 及其许可证，运行时无需联网、Node 或额外安装前端依赖。浏览器提供近似预览，字号仅影响预览，最终显示由阅读器决定。直接打开 HTML 文件不会启动渲染器。
+
+工作室左栏可独立设置[表格](references/handbook.md#表格选择)和[颜色](references/handbook.md#颜色和阅读器)。表格可直接使用管道表、静态 Mermaid、LaTeX array、合并 HTML 表或原图坐标。颜色支持默认着色、仅保留标记、公式单独着色和不保留标记。流程图预览按需加载本地 Mermaid 13.0.0。
 
 ## 安装
 

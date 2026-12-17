@@ -121,7 +121,7 @@
 ![图 p3-1](figures/page-003-figure-1.png)
 ```
 
-- 不得写 TikZ、Mermaid、SVG 代码，不得引用网络图片或绝对路径。
+- 静态 Mermaid 流程图可用独立 mermaid 代码块。不得写 TikZ、SVG 代码，不得引用网络图片或绝对路径。
 - 图形跨页时在每页分别裁切，或用存疑注释标记不完整。图中避免带入页眉、页码和纸张格线。
 
 ### 脚注
@@ -147,7 +147,7 @@
 
 - YAML frontmatter、`:::` 围栏 div、`{.red}` 一类属性语法。
 - `<mark>`、`<u>`、`<style>`、`<font>`。允许的 HTML 语法见[颜色](#颜色)和[表格](#表格)。
-- grid 表、Mermaid、TikZ。
+- ASCII 网格表、非流程类 Mermaid、TikZ。分布律可用 LaTeX array。
 - 正文中出现 `\input`、`\usepackage`、`\includegraphics`、`\write` 等 TeX 命令（只能出现在行内代码或代码块里）。
 
 ## 清单 `manifest.json`

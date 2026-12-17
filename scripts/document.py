@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 import hwlib
+import table_sources as ts
 from math_tables import format_rows
 import rulebook
 import styles
@@ -205,16 +206,90 @@ class Page:
         balanced(tex, path)
         return "$$\n" + tex + "\n$$"
 
-    def table(self, data, path, ink):
+    def source_table(self, value, path, ink):
+        if isinstance(value, list) and value and type(value[0]) is int:
+            self.counts["image"] += 1
+            return self.image(value, path)
+        if not isinstance(value, str):
+            return self.table(value, path, ink)
+        raw = value.strip()
+        require(raw and not CONTROL.search(raw), path, "源码为空或含控制字符，检查 JSON 反斜线")
+        if raw.startswith("```mermaid\n") and raw.endswith("\n```"):
+            raw = raw.removeprefix("```mermaid\n").removesuffix("\n```").strip()
+        if ts.FLOW.match(raw):
+            raw = "\n".join(line.rstrip() for line in raw.splitlines())
+            self.counts["mermaid"] += 1
+            if ink:
+                self.warn("Mermaid 保留原始流程代码，笔色保存在源稿")
+            return "```mermaid\n" + ts.flowchart(raw) + "\n```"
+        if raw.lower().startswith("<table"):
+            ts.validate_html(raw)
+            require(not re.search(r"<span\b", raw, re.I), path, "HTML 单元格请用【red:原文】标色")
+            def cell(m):
+                pieces = re.split(r"(<br\s*/?>)",m[2],flags=re.I)
+                return m[1] + "".join(s if i % 2 else self.inline(s.strip().replace("\n", " "), path, ink, cell=True)
+                                        for i,s in enumerate(pieces)) + m[3]
+            raw = re.sub(r"(<t[dh]\b[^>]*>)(.*?)(</t[dh]>)",cell,raw,flags=re.I|re.S)
+            if "$" in raw:
+                self.warn("合并表内公式依赖阅读器，无法显示时请附原图")
+            return ts.validate_html("\n".join(line.rstrip() for line in raw.splitlines()))
+        if raw.startswith((r"\begin{array}", "$$")):
+            raw = "\n".join(line.rstrip() for line in raw.splitlines())
+            tex = ts.array_source(raw)
+            string(tex, path, lines=True)
+            balanced(tex, path)
+            return "$$\n" + self.array_ink(tex, path, ink) + "\n$$"
+        return self.table(ts.pipe_rows(raw), path, ink, source=True)
+
+    def array_ink(self, tex, path, ink):
+        def paint(m):
+            raw = m[2].strip()
+            if not raw:
+                return m[0]
+            result = self.local_ink(raw, path, ink, math=True)
+            if ink:
+                self.counts["ink"] += 1
+                result = self.math_color(ink, result)
+            return m[1] + (" " if m[1] == r"\hline" else "") + result
+        if not ink and "【" not in tex:
+            return tex
+        match = ts.ARRAY.fullmatch(tex)
+        body = re.sub(r"(^|(?<!\\)&|\\\\|\\hline)((?:(?!\\\\|\\hline|(?<!\\)&).)*)",
+                      paint, match[2], flags=re.S)
+        return tex[:match.start(2)] + body + tex[match.end(2):]
+
+    def table(self, data, path, ink, source=False):
         require(isinstance(data, list) and len(data) >= 2, path, "表头与数据至少两行")
+        cfg = self.style["options"]
+        mode = cfg["table"]
+        if source and mode == "auto":
+            mode = "pipe"
         rows = []
         for i, row in enumerate(data):
             here = f"{path}[{i}]"
             require(isinstance(row, list) and row, here, "需要非空单元格数组")
             require(not rows or len(row) == len(rows[0]), here, "列数与首行不符，空格用空字符串")
-            rows.append([self.inline(cell, f"{here}[{j}]", ink, cell=True) for j, cell in enumerate(row)])
-        cfg = self.style["options"]
-        return format_rows(rows, cfg["table"], cfg["reader"], self.warn)
+            if mode == "grid":
+                cells = []
+                for j, cell in enumerate(row):
+                    p = f"{here}[{j}]"
+                    shade = ink
+                    if isinstance(cell, dict) and "text" in cell and set(cell) <= {"text", "ink"}:
+                        shade = color_of(cell,p,ink)
+                        cell = cell["text"]
+                    tex = string(cell,p,empty=True).strip()
+                    if re.fullmatch(r"\$[^$]+\$",tex):
+                        tex = tex[1:-1]
+                    balanced(tex,p)
+                    tex = self.local_ink(tex,p,shade,math=True)
+                    if shade and tex:
+                        self.counts["ink"] += 1
+                        tex = self.math_color(shade, tex)
+                    cells.append(tex)
+                rows.append(cells)
+            else:
+                rows.append([self.inline(cell, f"{here}[{j}]", ink, cell=True) for j, cell in enumerate(row)])
+        return format_rows(rows, mode, cfg["reader"], self.warn)
 
     def image(self, box, path):
         require(isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box)
@@ -252,7 +327,12 @@ class Page:
             body = self.wrap("figure", label, body)
             label = ""
         elif key == "table":
-            body = self.table(value, sub, ink)
+            try:
+                body = self.source_table(value, sub, ink)
+            except ValueError as exc:
+                if str(exc).startswith(sub):
+                    raise
+                raise ValueError(f"{sub} · {exc}") from exc
         elif key == "heading":
             level = item.get("level", self.style["options"].get("headingLevel", 2))
             require(type(level) is int and 2 <= level <= 4, path+".level", "需为 2–4")

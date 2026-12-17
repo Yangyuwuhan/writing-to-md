@@ -49,7 +49,7 @@ class Rules(unittest.TestCase):
         self.assertFalse(warnings)
         old, warnings = styles.render(source, rb.profile(dict(options=dict(color="text"))))
         self.assertEqual((old, warnings), (text, []))
-        self.assertEqual(set(rb.CHOICES["color"]), {"block", "full", "none"})
+        self.assertEqual(set(rb.CHOICES["color"]), {"block", "markers", "full", "none"})
         for scene in rb.SCENES:
             self.assertIn(rb.preset(scene)["options"]["color"], rb.CHOICES["color"])
         for reader in ("math", "basic"):
@@ -68,7 +68,7 @@ class Rules(unittest.TestCase):
             return styles.render("<!-- wtm:table -->\n" + body + "\n<!-- /wtm:table -->",
                                  rb.profile(dict(options=options)))[0]
         self.assertEqual(table("  | A | B\nx | 1 | 2\n^ | 3 | <"),
-                         "|  | A | B |\n| --- | --- | --- |\n| x | 1 | 2 |\n| x | 3 | 3 |")
+                         "| - | A | B |\n| --- | --- | --- |\n| x | 1 | 2 |\n| x | 3 | 3 |")
         self.assertIn(r"\begin{array}{cc}", table("$a$ | $b$\n$x$ | $y$"))
         self.assertIn("$$\nx+y\n$$", table("A | B\n1 | $$x+y$$", table="pipe"))
         self.assertNotIn("|", table("A | B\n1 | $x$", reader="basic"))

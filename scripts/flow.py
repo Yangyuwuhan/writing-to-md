@@ -200,6 +200,8 @@ def record_page(args: argparse.Namespace) -> dict:
             lock.unlink()
         log_page_warnings(page, result.warnings)
         review = []
+        if result.counts.get("mermaid"):
+            review.append("核对节点、分支文字和箭头方向，在支持 Mermaid 的阅读器复查。")
         if result.counts.get("table"):
             review.append('核对表内上下标与笔色。局部旁注留在原格，如 "正文【red:旁注】"。')
         if result.boxes:

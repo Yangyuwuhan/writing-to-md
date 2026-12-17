@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
+from table_sources import flowchart
 from html_tables import PALETTE, SPAN_RE, check_tables  # noqa: E402
 
 RAW_BLACKLIST = [
@@ -181,10 +182,20 @@ def main() -> None:
 
     lines = text.splitlines()
     masked, fences = scan_code(lines)
-    for _, info in fences:
+    for index, info in fences:
         if info and info.split()[0].lower() == "mermaid":
-            errors.append({"code": "mermaid", "message": "Mermaid diagrams are not part of the deliverable"})
-            break
+            opening = re.match(r"(`{3,}|~{3,})", strip_prefix(lines[index]))[0]
+            code = []
+            for line in lines[index+1:]:
+                if re.fullmatch(opening + opening[0] + "*", strip_prefix(line)):
+                    try:
+                        flowchart("\n".join(code).strip())
+                    except ValueError as exc:
+                        errors.append({"code":"mermaid", "message":str(exc)})
+                    break
+                code.append(strip_prefix(line))
+            else:
+                errors.append({"code":"mermaid", "message":"流程图代码块未闭合"})
     body = COMMENT_RE.sub(lambda match: "\n" * match[0].count("\n"), "\n".join(masked))
     outside_tables = check_tables(body, lines, errors)
 

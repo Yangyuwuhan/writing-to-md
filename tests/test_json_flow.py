@@ -69,6 +69,17 @@ def main():
         assert "#### 例题" not in simple and "<span " not in simple and "| ---" not in simple
         assert r"x=\frac{1}{2}" in simple and simple.count("唯一的解") == 1
         assert stored.read_bytes() == snapshot
+        data = [{"table":"甲|乙\n1|"}, {"table":"flowchart LR\nA[开始] --> B[结束]"},
+                {"table":r"\begin{array}{|c|c|}\hline X&0\\\hline P&1\\\hline\end{array}"},
+                {"table":'<table><tr><th colspan="2">甲</th></tr><tr><td>1</td><td>2</td></tr></table>'},
+                {"table":[120,130,650,720]}, {"text":"甲 $x$","ink":"red"}]
+        run("rules.py","save","--preset","学术","--set","color=markers","--out",work/"style.json","--force")
+        file.write_text(json.dumps(data),encoding="utf8")
+        flow("page",*args,"--force")
+        flow("finish","--force")
+        final = (work/"final/note.md").read_text(encoding="utf8")
+        for token in ("| 1 | - |","```mermaid", r"\hline", 'colspan="2"', "figures/", "【red:甲 $x$】"):
+            assert token in final,token
     print("ok: JSON ingest, page validation, crops, replay and release")
 
 
