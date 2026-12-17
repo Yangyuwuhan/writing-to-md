@@ -21,9 +21,13 @@
       "sha256": "3d99d98e4d11b2b2b966cd8957e62bda8c8500844e91bc215d81e8652c0321ae",
       "size": 1075
     },
+    "references/handbook.md": {
+      "sha256": "8937034072be6b52dfdc4bd0afced0abed4a047d2996a52120a474f88dd09a34",
+      "size": 20256
+    },
     "references/json.md": {
-      "sha256": "3569dab5dbeff492331c22e722de1c32f6ac6ee167ded68c4abbcc5daa81e832",
-      "size": 5960
+      "sha256": "de93b50bf95cd32713ae9ec9827d19d242943e4d3d44fed94c3276c191fe840d",
+      "size": 5965
     },
     "references/modules.md": {
       "sha256": "a87d783c00a0a6fa833d12edb7b7420c9852315458b666dbaf99bf364034f4ca",
@@ -42,8 +46,8 @@
       "size": 2352
     },
     "references/styles.md": {
-      "sha256": "d1872745566777de7c51109477686552ece567cb22cdd71f6b3d86c4919f2e6f",
-      "size": 5343
+      "sha256": "4137a53ae1a5349cbd26a3f2c0c0264161c116ec821d48618b69c6bdd1017fd7",
+      "size": 5404
     },
     "references/testing.md": {
       "sha256": "0ded5c5224402d655a20dcfdd5ce27d30d0bcf8cf93fde1e2ecfe183ddbea5ff",
@@ -62,8 +66,8 @@
       "size": 10279
     },
     "scripts/build_skill_manifest.py": {
-      "sha256": "82b788a1021d25307f923d5ca90a87f30c37df2a3c38fca76b8d4e274cbf2f62",
-      "size": 3338
+      "sha256": "cf703ce34cf6cdf76c6dba8b9c5669045dcff84cbc4897d5adfe5af6545a0bbb",
+      "size": 3368
     },
     "scripts/bundle.py": {
       "sha256": "ff8c0bd97c4e37a2354bb21da69f9fe66517f601c8e77976b883464f74562619",
@@ -122,24 +126,24 @@
       "size": 3731
     },
     "scripts/rulebook.py": {
-      "sha256": "dd6fd360aec9a53fe05110b44cf1713ce87807462863ce309766799c1bb4953d",
-      "size": 7110
+      "sha256": "85e589075f7c1299de661ec46388a70684ea7a098fe50956307fb40a686d97ad",
+      "size": 7233
     },
     "scripts/rules.py": {
-      "sha256": "2cc3ac65d844cb0db900392fae8ca3bb7a80ee2f306fc6be42102c10739d6ca3",
-      "size": 6231
+      "sha256": "56705386f2bca295962ebc0cec72dfe80d6c8c49927cca33217e7cfbfab54c55",
+      "size": 6344
     },
     "scripts/studio.py": {
       "sha256": "50835b4ede266611bfa5eb63bf32409444967db75f869746aa54388bb8e7d1be",
       "size": 4364
     },
     "scripts/styles.py": {
-      "sha256": "2dfaa0095f05b536fdd301ed5fd3d9e29e2c943f32487efe1c90830b18aae186",
-      "size": 8227
+      "sha256": "cf3826c79f7d9b7dcf303fded4759fda4d55caf78b780c573061667b9a722e73",
+      "size": 8364
     },
     "studio/app.js": {
-      "sha256": "b32d439e6ce112fe0cbb964291665634dc82c6e53bf84d50ed4822971499670e",
-      "size": 38897
+      "sha256": "b4d6a4d0ce3ec98317f47e18c65d1eb5b4451d62527ed4480218ed5de4a5ce67",
+      "size": 39158
     },
     "studio/deps/dompurify-3.5.1-LICENSE.txt": {
       "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",

@@ -1,5 +1,7 @@
 # 规则与定制
 
+按场景查找模块和对照示例，请看[内置模块与规则手册](handbook.md)。
+
 新项目的模型输入见 [JSON 页](json.md)。工作室可导入一页 JSON，切换规则预览并下载 Markdown。模块设置中的示例用于试排模板，仍使用旧版源稿标记。命令行可用 `python scripts/rules.py preview --style team.json --file page.json`。
 
 一份规则指定整份笔记的排版，包含五个基础设置、启用的语义模块、模块定义及模板。内置起点有学术、办公、日记、杂记、记事本、简洁、彩笔。例题和会议可以同时出现。配置改变呈现方式，识别时仍以纸面证据为准。
@@ -63,7 +65,7 @@ python scripts/flow.py start --input scans --style team.json
 | `font` | 12–24，浏览器预览字号。Markdown 不强制字体大小 |
 | `level` | 2–4，标题式模块的井号个数 |
 | `reader` | `basic` 通用、`math` 支持数学、`enhanced` 支持扩展语法 |
-| `color` | `block` 整段同色（学术默认）、`none` 无、`text` 仅文字（旧版）、`full` 公式单独着色（需 enhanced） |
+| `color` | `block` 整段同色（学术默认）、`none` 无、`full` 公式单独着色（需 enhanced） |
 | `table` | `auto` 自动、`pipe` 管道、`array` 数学数组、`linear` 按行展开 |
 
 `check` 校验规则结构并试排全部示例。它无法验证阅读器能力或判定手稿是否读对。自定义模板尤其需要下载样稿，在目标阅读器复查公式、段间距和空标签。

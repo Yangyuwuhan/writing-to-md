@@ -3,11 +3,47 @@ import json
 from pathlib import Path
 import re
 import tempfile
+import sys
 
 from smoke_support import SKILL, run
 
 
+def check_handbook():
+    sys.path.insert(0, str(SKILL / "scripts"))
+    import document
+    import rulebook as rb
+    source = (SKILL / "references/handbook.md").read_text(encoding="utf8")
+    for scene in rb.SCENES:
+        rule = rb.preset(scene)
+        opt = rule["options"]
+        expected = [scene, str(len(rule["enabled"])), "通用＋"+rb.SCENES[scene],
+                    {"basic":"通用","math":"数学","enhanced":"增强"}[opt["reader"]],
+                    {"block":"整段同色","none":"去除颜色","full":"公式单独着色"}[opt["color"]],
+                    {"auto":"自动","linear":"按行展开"}[opt["table"]],str(opt["level"]),str(opt["font"])]
+        assert "| " + " | ".join(expected) + " |" in source, scene
+    covered = set()
+    for section in re.split(r"(?m)^(?=##+ )", source):
+        scene = next((s for s in rb.SCENES if section.startswith("### "+s+"模块")), "学术")
+        rule = rb.preset(scene)
+        for raw in re.findall(r"\x60{3}json\n(.*?)\n\x60{3}", section, re.S):
+            data = document.parse(raw)
+            if isinstance(data, list):
+                result = document.Page(data,rule)
+                keys = set(result.counts).intersection(rb.CATALOG)
+                assert keys <= set(rule["enabled"])
+                covered.update(keys)
+                assert result.markdown
+            else:
+                rule = rb.preset("办公")
+                rule.update(data)
+                rule["enabled"].append("risk")
+                rule["options"]["risk"] = "template"
+                assert document.Page([{"risk":"交期可能延后。","label":"风险"}], rb.profile(rule)).markdown == "**风险** · 交期可能延后。"
+    assert covered == set(rb.CATALOG), set(rb.CATALOG)-covered
+
+
 def main():
+    check_handbook()
     docs = [SKILL / "SKILL.md", SKILL / "README.md", *(SKILL / "references").rglob("*.md")]
     for doc in docs:
         source = doc.read_text(encoding="utf8")

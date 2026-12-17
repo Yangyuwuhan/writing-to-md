@@ -42,28 +42,36 @@ def formatters(style, warnings):
         if msg not in warnings:
             warnings.append(msg)
 
+    def color_mode():
+        if cfg["color"] == "none":
+            return "none"
+        if cfg["reader"] == "basic":
+            warn("通用模式不着色，笔迹颜色保留在源稿中")
+            return "none"
+        if cfg["color"] == "full" and cfg["reader"] != "enhanced":
+            warn("公式单独着色需要增强阅读器，已改用整段同色")
+            return "block"
+        return cfg["color"]
+
     def colored_math(color, value):
         if color not in INK:
             raise ValueError("未知公式颜色 " + color)
         # Standalone math and explicit subexpressions have no inline parent.
-        if cfg["color"] == "block" and cfg["reader"] != "basic":
+        mode = color_mode()
+        if mode == "block":
             return r"\textcolor{#" + INK[color] + "}{" + value + "}"
-        if cfg["color"] == "full" and cfg["reader"] == "enhanced":
+        if mode == "full":
             return r"\textcolor{" + color + "}{" + value + "}"
-        if cfg["color"] != "none":
-            warn("公式使用阅读器默认颜色，原笔色保留在源稿中")
         return value
 
     def paint(match):
         color, raw = match.groups()
         if color not in INK or "<!--" in raw or "\x60" in raw:
             raise ValueError("颜色需使用六色名称，范围内限文字和完整公式")
-        if cfg["color"] == "none":
+        mode = color_mode()
+        if mode == "none":
             return raw
-        if cfg["reader"] == "basic":
-            warn("通用模式不着色，笔迹颜色保留在源稿中")
-            return raw
-        if cfg["color"] == "block":
+        if mode == "block":
             if "$" in FORMULA.sub("", raw):
                 raise ValueError("着色范围须包含完整公式")
             # Keep inline math and punctuation in a single inheritable color run.

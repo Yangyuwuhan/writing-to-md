@@ -36,6 +36,7 @@ python scripts/studio.py --open
 | 想做的事 | 从这里开始 |
 |---|---|
 | 转录一份笔记 | [四步流程](SKILL.md#转录流程) → [识别与存疑](references/prompts/recognize.md) |
+| 查阅全部内置模块、示例与预设 | [模块与规则手册](references/handbook.md) |
 | 选择场景，修改或新建规则 | [工作室与命令行](references/styles.md) |
 | 记录表格、颜色、公式和题解 | [JSON 示例](references/json.md) · [旧版源稿](references/modules.md) → [交付格式](references/output-spec.md) |
 | 裁图、重新组装、拆分或归档 | [操作手册](references/operations.md) |

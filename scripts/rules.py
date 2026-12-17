@@ -49,6 +49,8 @@ def compose(rule, args):
         for field in ("modules", "templates", "options"):
             rule[field].pop(k, None)
         rule["enabled"] = [item for item in rule["enabled"] if item != k]
+    if rule["options"].get("color") == "text":
+        raise ValueError("请选择 color=block、full 或 none")
     rule = rb.profile(rule)
     items = rb.catalog(rule)
     for k in args.disable + args.enable:

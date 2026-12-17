@@ -18,7 +18,7 @@ function button(text, onClick, className = 'quiet') {
 
 const layouts = {plain: '普通段落', bold: '粗体标签', heading: '标题', quote: '引用块', alert: 'NOTE 提示框', template: '自定义模板'}
 const readers = {basic: '通用 · 兼容优先', math: '数学 · 支持表内公式', enhanced: '增强 · 支持公式着色与提示框'}
-const colors = {block: '整段同色', text: '仅文字（旧版）', full: '公式单独着色', none: '去除颜色'}
+const colors = {block: '整段同色', full: '公式单独着色', none: '去除颜色'}
 const tables = {auto: '自动选择', array: '数学数组', linear: '按行展开', pipe: 'Markdown 管道表格'}
 const reservedKeys = new Set(['reader', 'color', 'table', 'font', 'level', 'constructor', 'prototype'])
 const initialTemplate = '{{label}}\n\n{{body}}'
@@ -128,6 +128,12 @@ function readStorage(key) {
 const storage = readStorage(storageKey) ?? {}
 storage.library ??= {}
 storage.workspaces ??= {}
+// Cached profiles can predate the removal of the text-only mode.
+for (const cache of [storage.library, ...Object.values(storage.workspaces).map(w => w?.drafts)]) {
+  for (const rule of Object.values(cache ?? {})) {
+    if (rule?.options?.color === 'text') rule.options.color = 'block'
+  }
+}
 
 let config
 let workspace

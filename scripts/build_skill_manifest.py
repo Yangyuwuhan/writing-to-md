@@ -32,6 +32,7 @@ REQUIRED = [
     "references/styles.md",
     "references/modules.md",
     "references/json.md",
+    "references/handbook.md",
     "references/testing.md",
     "references/operations.md",
     "references/troubleshooting.md",

@@ -48,8 +48,15 @@ class Rules(unittest.TestCase):
         self.assertIn(r"$a+\textcolor{#1F6FEB}{2ab}$", text)
         self.assertFalse(warnings)
         old, warnings = styles.render(source, rb.profile(dict(options=dict(color="text"))))
-        self.assertIn("x 与 </span>$x$", old)
-        self.assertTrue(warnings)
+        self.assertEqual((old, warnings), (text, []))
+        self.assertEqual(set(rb.CHOICES["color"]), {"block", "full", "none"})
+        for scene in rb.SCENES:
+            self.assertIn(rb.preset(scene)["options"]["color"], rb.CHOICES["color"])
+        for reader in ("math", "basic"):
+            rule = rb.profile(dict(options=dict(color="full", reader=reader)))
+            actual, warnings = styles.render(source, rule)
+            self.assertEqual(actual, text if reader == "math" else plain)
+            self.assertTrue(warnings)
         self.assertIn(r"$a+\textcolor{blue}{2ab}$", styles.render(source, rb.preset("彩笔"))[0])
         nested = r"$\wtmInk{red}{\frac{x^{2}}{a_{i}}}$"
         self.assertEqual(styles.render(nested, rb.preset("简洁"))[0], r"$\frac{x^{2}}{a_{i}}$")

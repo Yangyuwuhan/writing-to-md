@@ -25,6 +25,8 @@ async function main() {
     page.setDefaultTimeout(6000)
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(url)
+    await page.waitForSelector('#color option', {state:'attached'})
+    assert.deepEqual((await page.locator('#color option').evaluateAll(nodes => nodes.map(n => n.value))).sort(), ['block','full','none'])
     await page.locator('#preview .katex').first().waitFor()
     await page.evaluate(() => document.fonts.ready)
     if (process.env.STUDIO_SCREENSHOT) await page.screenshot({path: process.env.STUDIO_SCREENSHOT})

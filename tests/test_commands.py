@@ -9,6 +9,12 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         patch, style = root / "patch.json", root / "style.json"
+        old = root / "old.json"
+        old.write_text('{"options":{"color":"text"}}', encoding="utf8")
+        run("rules.py", "save", "--style", old, "--out", patch)
+        assert json.loads(patch.read_bytes())["options"]["color"] == "block"
+        assert json.loads(old.read_bytes())["options"]["color"] == "text"
+        run("rules.py", "save", "--set", "color=text", "--out", style, expect=2)
         patch.write_text(json.dumps({
             "modules": {"risk": {"title": "风险", "parent": "note", "cue": "原文明确标注",
                                  "example": "<!-- wtm:risk 风险 -->\n延期\n<!-- /wtm:risk -->"}},
