@@ -81,6 +81,8 @@ def main():
             cmd.add_argument("--module", help="single module with example")
         if name == "schema":
             cmd.add_argument("--module", action="append", default=[])
+            cmd.add_argument("--table-kind", choices=("pipe","array","mermaid","html","image","linear"),
+                             help="show one table syntax without loading other modules")
             cmd.add_argument("--full", action="store_true", help="emit JSON Schema for selected modules")
         if name == "preview":
             cmd.add_argument("--json", action="store_true", help="read a JSON page")
@@ -106,7 +108,13 @@ def main():
         rule = rb.preset(args.preset or "学术")
     if args.cmd == "schema":
         from page_schema import guide, schema
-        info = (schema if args.full else guide)(rule, args.module)
+        if args.table_kind:
+            from page_schema import table_guide
+            if args.full or args.module not in ([], ["table"]):
+                raise ValueError("--table-kind 仅用于查询单个表格示例")
+            info = table_guide(args.table_kind)
+        else:
+            info = (schema if args.full else guide)(rule, args.module)
         print(json.dumps(info, ensure_ascii=False, separators=(",", ":")))
         return
     if args.cmd == "save":

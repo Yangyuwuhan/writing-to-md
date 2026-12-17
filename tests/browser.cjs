@@ -49,7 +49,7 @@ async function main() {
       if (key === 'pipe') assert.equal(await page.locator('#live-preview tbody tr').first().locator('td').last().textContent(), '-')
       if (key === 'array') {
         assert.equal(await page.locator('#live-preview .katex').count(), 1)
-        assert.ok((await page.locator('#code').textContent()).includes('\\begin{array}{ccc}'))
+        assert.ok((await page.locator('#code').textContent()).includes('\\begin{array}{c|cc}'))
       }
       if (key === 'html') assert.equal(await page.locator('#live-preview th[colspan="2"]').count(), 1)
       if (key === 'mermaid') assert.equal(await page.locator('#live-preview svg .node').count(), 4)

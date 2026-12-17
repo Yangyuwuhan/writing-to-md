@@ -90,6 +90,8 @@ def collect_questions(fragment: dict) -> list[dict]:
         questions.append({"page": page, "kind": "edit", "text": match.group(1).strip()})
     for match in re.finditer(r"<!--\s*存疑[:：]\s*(.*?)\s*-->", text, flags=re.S):
         questions.append({"page": page, "kind": "doubt", "text": match.group(1).strip()})
+    for match in re.finditer(r"【[^】\n]{0,30}(?:待核|待补|略去)[^】\n]*】", text):
+        questions.append({"page": page, "kind": "doubt", "text": match[0]})
     confidence = fragment["confidence"]
     if confidence is not None and confidence < 0.8:
         questions.append({"page": page, "kind": "low-confidence", "text": f"confidence={confidence:g}"})

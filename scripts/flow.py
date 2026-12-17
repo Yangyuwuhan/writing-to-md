@@ -184,9 +184,17 @@ def record_page(args: argparse.Namespace) -> dict:
         match = FRAGMENT_RE.fullmatch(candidate.name)
         if match and int(match[1]) == page and candidate != path:
             raise ValueError(f"rename {candidate.name} to {path.name} before writing page {page}")
+    if mode != "json" and (args.figures is not None or args.tables is not None):
+        raise ValueError("图表计数只适用于 JSON 页")
     if mode == "json":
         blocks = document.parse(source)
         result = document.Page(blocks, style, page)
+        for key, expected, actual in (
+            ("image", args.figures, len(result.figure_boxes)),
+            ("table", args.tables, result.counts.get("table", 0)),
+        ):
+            if expected is not None and (expected < 0 or actual != expected):
+                raise ValueError(f"原稿申报 {key} {expected} 处，提交 {actual} 处。对照原图补齐或核正数量，勿将表格改成文字")
         doc = dict(version=document.VERSION, page=page, confidence=args.confidence, blocks=blocks)
         lock = folder / (stem+".lock")
         with lock.open("x"):
@@ -337,6 +345,8 @@ def main() -> None:
     page.add_argument("--work", type=Path, required=True)
     page.add_argument("--page", type=int, required=True)
     page.add_argument("--file", type=Path)
+    page.add_argument("--figures", type=int, help="expected distinct non-table image crops on this JSON page")
+    page.add_argument("--tables", type=int, help="expected table blocks including flowcharts and table crops")
     page.add_argument("--confidence", type=float)
     page.add_argument("--force", action="store_true")
     progress = commands.add_parser("status", help="report expected, completed and pending pages as JSON")

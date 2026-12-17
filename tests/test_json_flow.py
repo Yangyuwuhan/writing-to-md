@@ -23,7 +23,9 @@ def main():
                 {"image": [10, 10, 600, 800], "old": "旧注", "doubt": "箭头"}]
         args = ("--page", "1", "--file", file)
         file.write_text(json.dumps(data), encoding="utf-8-sig")
-        posted = flow("page", *args, "--confidence", "0.65")
+        for flag in ("--figures", "--tables"):
+            flow("page", *args, flag, "2", expect=2)
+        posted = flow("page", *args, "--confidence", "0.65", "--figures", "1", "--tables", "1")
         stored = Path(posted["transcript"])
         assert stored.name == "page-001.doc.json"
         assert not stored.with_name("page-001.md").exists()

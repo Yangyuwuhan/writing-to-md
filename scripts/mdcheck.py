@@ -34,10 +34,19 @@ DELIM_RE = re.compile(r"^\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)*\|?$")
 KNOWN_HTML_RE = re.compile(
     r"</?(?:style|font|table|tr|td|th|thead|tbody|tfoot|caption|col|colgroup|div|"
     r"mark|u|br|img|section|sup|sub|p|a|b|i|em|strong|ul|ol|li|h[1-6]|blockquote|"
-    r"pre|code|figure|figcaption|video|audio|iframe|script|link|meta)\b[^>]*>",
+    r"pre|code|figure|figcaption|video|audio|iframe|script|link|meta)(?=[\s/>])[^<>]*>",
     re.I,
 )
 CALLOUT_RE = re.compile(r">\s*\[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]")
+
+
+# Mask only complete math spans. A comparison may otherwise look like an
+# opening tag that ends at a greater-than sign in a later formula.
+MATH_SPAN = re.compile(r"(?<![\\$])(?:\$\$(?:(?!\$\$).)+?(?<!\\)\$\$|\$(?!\$)(?:\\\$|[^$\n])+(?<!\\)\$)(?!\$)", re.S)
+
+
+def outside_math(text):
+    return MATH_SPAN.sub(" ", text)
 
 
 def strip_prefix(line: str) -> str:
@@ -248,7 +257,7 @@ def main() -> None:
     attr_body = re.sub(r"\\textcolor\{#[0-9a-fA-F]{6}\}(?=\{)", "", body)
     if re.search(r"(?<!\\)\{[.#][A-Za-z][^}]*\}", attr_body):
         errors.append({"code": "pandoc-attr", "message": "found attribute syntax {...}; use plain Markdown"})
-    if KNOWN_HTML_RE.search("\n".join(outside_tables)):
+    if KNOWN_HTML_RE.search(outside_math("\n".join(outside_tables))):
         errors.append({"code": "html-tag", "message": "use a color span or a standalone supported HTML table"})
     if re.search(r"^\s*\+[-=+]{2,}\+\s*$", body, re.M):
         errors.append({"code": "grid-table", "message": "grid tables are not supported; use a pipe table or a supported HTML table"})

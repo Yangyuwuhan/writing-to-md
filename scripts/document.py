@@ -105,7 +105,15 @@ class Page:
         self.modules = {key_for(k): k for k in rulebook.catalog(style)}
         self.counts = Counter()
         self.boxes = {}
+        self.figure_boxes = set()
         self.markdown = self.sequence(blocks, "blocks", None, 0)
+        if self.style["options"]["table"] != "image" and any(
+                (right-left)*(bottom-top) >= 750000 for left, top, right, bottom in self.boxes.values()):
+            self.warn("裁图覆盖至少四分之三页。请确认文字和可读表格已转录，分布律可用 table 数学数组，原图只作补充")
+        if not self.boxes and re.search(r"如图|见图|如右图|如左图|如上图|如下图", self.markdown):
+            self.warn("正文引用图但没有裁图。核对原稿，漏图请补 image 后重交")
+        if re.search(r"【[^】\n]{0,30}(?:待核|待补|略去)[^】\n]*】", self.markdown):
+            self.warn("发现待核占位，逐式复核。局部用 **?** 和 doubt，整段不清时附局部裁图")
         if blocks and not (set(self.counts) - {"text"}):
             self.warn("本页只有普通文字，若有题解、表格、标题或笔色，请确认是否漏标")
 
@@ -126,6 +134,11 @@ class Page:
             require("text" in value and set(value) <= {"text", "ink"}, path, "行内对象用 text、ink")
             ink = color_of(value, path, ink)
             value = value["text"]
+        if isinstance(value, str) and "\n" in value:
+            if PIPE.search(value) or all("|" in row for row in value.strip().splitlines()):
+                raise ValueError(path + r' · 请把表格原样放进 {"table":"甲|乙\n1|2"}，勿改成段落')
+            if not cell:
+                raise ValueError(path + r' · 多行逐段写入数组，例如 {"solution":["第一行","第二行"]}，保留全部步骤。LaTeX 反斜线双写')
         text = string(value, path, empty=cell or isinstance(value, str) and value.isspace())
         require(not PIPE.search(text), path, "表格请使用 table 二维数组")
         require("$$" not in text or (cell and re.fullmatch(r"\$\$[^$]+\$\$", text)), path,
@@ -233,6 +246,8 @@ class Page:
             if "$" in raw:
                 self.warn("合并表内公式依赖阅读器，无法显示时请附原图")
             return ts.validate_html("\n".join(line.rstrip() for line in raw.splitlines()))
+        if raw.startswith("$") and raw.endswith("$") and raw[1:-1].strip().startswith(r"\begin{array}"):
+            raw = raw[1:-1].strip()
         if raw.startswith((r"\begin{array}", "$$")):
             raw = "\n".join(line.rstrip() for line in raw.splitlines())
             tex = ts.array_source(raw)
@@ -316,6 +331,7 @@ class Page:
         elif key == "image":
             require("ink" not in item, path, "图片保留原色，无需 ink")
             body = self.image(value, sub)
+            self.figure_boxes.add(tuple(value))
             body = self.wrap("figure", label, body)
             label = ""
         elif key == "table":

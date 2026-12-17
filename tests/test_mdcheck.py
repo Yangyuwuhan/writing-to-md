@@ -83,6 +83,15 @@ def check_html_tables() -> None:
 
 
 def main() -> None:
+    with fixture() as (root, scans):
+        work = ingest(root, scans, "不等式")
+        write_fragment(work, 1, r"$0<p<1$，$x>0$，$0<a\leq1$，$\Delta>0$，$0<b<2$，$b>0$" + '\n\n条件 0<p<1。\n\n<span style="color:#C00000">证明</span>')
+        write_fragment(work, 2, "$$\n0<p<1\n$$\n\n$x>0$")
+        run("assemble.py", "--work", work, "--title", "不等式")
+        run("mdcheck.py", "--work", work)
+        with (work / "draft/note.md").open("a", encoding="utf8", newline="\n") as f:
+            f.write('\n<p class="wrong">不允许</p>\n')
+        run("mdcheck.py", "--work", work, expect=1)
     check_forbidden_syntax()
     check_html_tables()
     print("ok: Markdown and HTML table validation")

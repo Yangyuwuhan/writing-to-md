@@ -63,9 +63,12 @@ def format_rows(rows, mode, reader, warn):
         warn("单元格含块公式或竖线，已按行展开")
         mode = "linear"
     if mode == "array":
+        # Only distribution rows have a dedicated label column.
+        distribution = len(rows) == 2 and len(rows[0]) > 1 and rows[1][0] in ("$P$", "$p$", r"$\Pr$")
+        columns = ("c|" + "c"*(len(rows[0])-1)) if distribution else "c"*len(rows[0])
         body = [" & ".join(c[1:-1] for c in r) for r in rows]
         body[0] += " " + r"\\ \hline"
-        return "$$\n\\begin{array}{" + "c"*len(rows[0]) + "}\n" + body[0] + "\n" + " \\\\\n".join(body[1:]) + "\n\\end{array}\n$$"
+        return "$$\n\\begin{array}{" + columns + "}\n" + body[0] + "\n" + " \\\\\n".join(body[1:]) + "\n\\end{array}\n$$"
     if mode == "pipe":
         if any(not c.strip() for row in rows for c in row):
             warn("管道表的空格已用 - 占位，原始空值保留在源稿")

@@ -66,10 +66,8 @@ def formatters(style, warnings):
         mode = color_mode()
         if mode == "markers":
             return f"【{color}:{value}】"
-        if mode == "block":
+        if mode in ("block", "full"):
             return r"\textcolor{#" + INK[color] + "}{" + value + "}"
-        if mode == "full":
-            return r"\textcolor{" + color + "}{" + value + "}"
         return value
 
     def paint(match):

@@ -27,7 +27,7 @@ const tableTips = {
   mermaid: '用 flowchart TD 和箭头记录真实流程。普通行列数据无法推断箭头。',
   html: '用 HTML 的 rowspan 和 colspan 合并格。部分阅读器无法渲染表内公式。',
   image: '用原页千分比坐标 [左,上,右,下] 裁图。仅有文字时不会推测坐标。',
-  array: '首行下加横线。单字母和数值可简写，其余格用行内公式。',
+  array: '首行下加横线，分布律首列右加竖线。单字母和数值可简写，其余格用行内公式。',
   linear: '按列名逐行展开，适合小屏幕。'
 }
 const reservedKeys = new Set(['reader', 'color', 'table', 'font', 'level', 'constructor', 'prototype'])

@@ -57,7 +57,7 @@ class Rules(unittest.TestCase):
             actual, warnings = styles.render(source, rule)
             self.assertEqual(actual, text if reader == "math" else plain)
             self.assertTrue(warnings)
-        self.assertIn(r"$a+\textcolor{blue}{2ab}$", styles.render(source, rb.preset("彩笔"))[0])
+        self.assertIn(r"$a+\textcolor{#1F6FEB}{2ab}$", styles.render(source, rb.preset("彩笔"))[0])
         nested = r"$\wtmInk{red}{\frac{x^{2}}{a_{i}}}$"
         self.assertEqual(styles.render(nested, rb.preset("简洁"))[0], r"$\frac{x^{2}}{a_{i}}$")
         code = chr(96) + source + chr(96) + "\n~~~\n<!-- wtm:note -->\n~~~"

@@ -2,6 +2,8 @@
 
 新项目的识别结果按页保存为 JSON。生成时只传数组。脚本补充版本、页码和置信度，保存在 `transcripts/page-NNN.doc.json`。正文每次从该文件重排。输出给读者的仍是 [Markdown 笔记包](output-spec.md)。
 
+图表页在 flow.py page 后可加 --figures 2 --tables 1 核对看图时预计的数量。按不同 image 框和 table 块分别计数，含嵌套块。表格裁图只算 table。可只填其中一项，空白页仍用 []。计数只检查本次提交，不写入 JSON，不能自动发现模型未申报的图。表格按需查 rules.py schema --work "<项目>" --table-kind pipe，末项可选 pipe、array、mermaid、html、image、linear。
+
 ## 只取当前需要的结构
 
 ```sh

@@ -16,6 +16,27 @@ class Documents(unittest.TestCase):
     def setUp(self):
         self.rule = rulebook.preset("学术")
 
+    def test_review(self):
+        for kind in ("array", "mermaid", "html", "pipe", "image", "linear"):
+            info = json.loads(run("rules.py", "schema", "--table-kind", kind).stdout)
+            self.assertEqual(list(info), ["table"])
+            self.assertTrue(document.Page([info["table"]["example"]], self.rule).markdown)
+        with self.assertRaisesRegex(ValueError, "table"):
+            document.Page(["|甲|乙|\n|---|---|\n|1|2|"], self.rule)
+        with self.assertRaisesRegex(ValueError, "solution"):
+            document.Page([{"solution":"一\n二"}], self.rule)
+        page = document.Page([{"question":"如图，求证。"}, "【各项公式待核】"], self.rule)
+        self.assertTrue(any("裁图" in w for w in page.warnings))
+        self.assertTrue(any("doubt" in w for w in page.warnings))
+        table = document.Page([{"table":[["$X$","$0$"],["$P$","$1$"]]}], self.rule)
+        self.assertIn(r"\begin{array}{c|c}", table.markdown)
+        tex = r"\begin{array}{c|cc}X&0&1\\\hline P&1/2&1/2\end{array}"
+        self.assertEqual(document.Page([{"table": "$"+tex+"$"}], self.rule).markdown,
+                         document.Page([{"table": tex}], self.rule).markdown)
+        with self.assertRaises(ValueError):
+            document.Page([{"table":"$"+tex+"$ other"}], self.rule)
+        self.assertTrue(document.Page([{"table":[10,10,990,990]}], self.rule).warnings)
+
     def test_dynamic_contract(self):
         self.assertNotIn("meeting", guide(self.rule)["modules"])
         with self.assertRaises(ValueError):
@@ -70,8 +91,8 @@ class Documents(unittest.TestCase):
             self.assertNotRegex(out, r"<span[^>]*>[^<]*\$")
         self.assertIn(r"#### 1\. 例", outputs["学术"])
         self.assertNotIn("<span", outputs["简洁"])
-        self.assertIn(r"\textcolor{blue}{b}", outputs["彩笔"])
-        self.assertEqual(len(set(outputs.values())), 3)
+        self.assertIn(r"\textcolor{#1F6FEB}{b}", outputs["彩笔"])
+        self.assertEqual(outputs["学术"], outputs["彩笔"])  # standalone math shares the palette
         self.assertEqual(json.dumps(data), before)
 
     def test_block_ink(self):
@@ -136,8 +157,8 @@ class Documents(unittest.TestCase):
             self.assertEqual(document.Page(short, rule).markdown, document.Page(long, rule).markdown)
         blocks = [{"note": "前【blue：中】后 $x+【green:2】$【red:与 $y$】", "ink":"purple"}]
         full = document.Page(blocks, rulebook.preset("彩笔")).markdown
-        self.assertIn(r"\textcolor{green}{2}", full)
-        self.assertIn(r"\textcolor{red}{y}", full)
+        self.assertIn(r"\textcolor{#2E7D32}{2}", full)
+        self.assertIn(r"\textcolor{#C00000}{y}", full)
         self.assertIn('1F6FEB">中</span>', full)
         self.assertIn('6A1B9A">后', full)
         self.assertIn("前中后 $x+2$与 $y$", document.Page(blocks, rulebook.preset("简洁")).markdown)
@@ -161,7 +182,7 @@ class Documents(unittest.TestCase):
         self.assertNotIn("grid",rulebook.CHOICES["table"])
         self.assertEqual(rulebook.profile({"options":{"table":"grid"}})["options"]["table"],"array")
         short = render("array","X|0\nP|1").markdown
-        self.assertIn(r"\begin{array}{cc}", short)
+        self.assertIn(r"\begin{array}{c|c}", short)
         self.assertEqual(short.count(r"\hline"),1)
         self.assertEqual(short, render("array","$X$|$0$\n$P$|$1$").markdown)
         src = "flowchart LR\nA[甲] --> B[乙]"
