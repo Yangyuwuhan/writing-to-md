@@ -233,7 +233,9 @@ def main() -> None:
         errors.append({"code": "yaml", "message": "YAML frontmatter is not part of the deliverable"})
     if re.search(r"^\s*(?:>\s*)*:::", body, re.M):
         errors.append({"code": "pandoc-div", "message": 'found ":::" fenced div; use portable Markdown'})
-    if re.search(r"(?<!\\)\{[.#][A-Za-z][^}]*\}", body):
+    # A TeX color argument such as {#C00000} is not a Pandoc identifier.
+    attr_body = re.sub(r"\\textcolor\{#[0-9a-fA-F]{6}\}(?=\{)", "", body)
+    if re.search(r"(?<!\\)\{[.#][A-Za-z][^}]*\}", attr_body):
         errors.append({"code": "pandoc-attr", "message": "found attribute syntax {...}; use plain Markdown"})
     if KNOWN_HTML_RE.search("\n".join(outside_tables)):
         errors.append({"code": "html-tag", "message": "use a color span or a standalone supported HTML table"})

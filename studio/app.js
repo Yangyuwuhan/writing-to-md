@@ -18,7 +18,7 @@ function button(text, onClick, className = 'quiet') {
 
 const layouts = {plain: '普通段落', bold: '粗体标签', heading: '标题', quote: '引用块', alert: 'NOTE 提示框', template: '自定义模板'}
 const readers = {basic: '通用 · 兼容优先', math: '数学 · 支持表内公式', enhanced: '增强 · 支持公式着色与提示框'}
-const colors = {text: '仅文字', full: '文字与公式', none: '去除颜色'}
+const colors = {block: '整段同色', text: '仅文字（旧版）', full: '公式单独着色', none: '去除颜色'}
 const tables = {auto: '自动选择', array: '数学数组', linear: '按行展开', pipe: 'Markdown 管道表格'}
 const reservedKeys = new Set(['reader', 'color', 'table', 'font', 'level', 'constructor', 'prototype'])
 const initialTemplate = '{{label}}\n\n{{body}}'
@@ -89,6 +89,13 @@ const jsonExamples = {
       {question: '求 $x^2=4$ 的实数解。', label: '例 1'},
       {solution: String.raw`$x=\pm 2$`, label: '解', ink: 'red'},
       {table: [['$x$', '$x^2$'], ['$2$', '$4$'], ['$-2$', '$4$']]}
+    ]
+  },
+  blockInk: {
+    title: '示例 · 整段同色',
+    blocks: [
+      {proof: String.raw`由 $a=b$，得 $a+c=b+c$；因此 $2a=2b$。`, label: '证', ink: 'red'},
+      {text: '设答对题数为 $X$，则 $X=0$ 或 $X=1$。', ink: 'blue'}
     ]
   },
   localInk: {
@@ -488,7 +495,7 @@ function basicFields() {
   return [
     fontField,
     levels,
-    optionField('color', '笔迹颜色', colors, '公式着色需要增强阅读器。'),
+    optionField('color', '笔迹颜色', colors, '整段同色让行内公式继承笔色。若阅读器显示公式源码，可选增强阅读器和公式单独着色，或去除颜色。'),
     optionField('table', '表格格式', tables, '自动模式按内容选择表格、数组或逐行展开。'),
     optionField('reader', '阅读器能力', readers, '按成稿使用的 Markdown 阅读器选择。'),
     button('恢复基础设置', () => {

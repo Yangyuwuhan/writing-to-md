@@ -74,6 +74,17 @@ class Documents(unittest.TestCase):
         self.assertEqual(len(set(outputs.values())), 3)
         self.assertEqual(json.dumps(data), before)
 
+    def test_block_ink(self):
+        body = r"$a=b$；$b=c$，故 $a=c$。"
+        data = [{"proof":body, "ink":"red"}]
+        out = document.Page(data, self.rule).markdown
+        self.assertEqual(out, '<span style="color:#C00000">' + body + '</span>')
+        self.assertEqual(document.Page(["【red:"+body+"】"], self.rule).markdown, out)
+        self.assertEqual(document.Page(data, rulebook.preset("简洁")).markdown, body)
+        self.assertIn(out, document.Page([{"table":[["列"],[{"text":body,"ink":"red"}]]}],self.rule).markdown)
+        formula = document.Page([{"math":"x+y","ink":"red"}], self.rule)
+        self.assertEqual(formula.markdown, "$$\n\\textcolor{#C00000}{x+y}\n$$")
+
     def test_local_ink(self):
         short = [r"当 $b\mid a$ 时，称 $b$ 是 $a$ 的一个【red:因数】。",
                  {"table": [["项目", "方法"], ["抽样", "有放回【red:旁注】"]]},

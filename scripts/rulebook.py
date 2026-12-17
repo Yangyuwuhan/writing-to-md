@@ -5,7 +5,7 @@ import re
 
 CATALOG = json.loads((Path(__file__).resolve().parents[1] / "assets/modules.json").read_text(encoding="utf8"))
 CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "array", "linear"),
-           "color": ("text", "none", "full")}
+           "color": ("block", "text", "none", "full")}
 LAYOUTS = ("plain", "bold", "heading", "quote", "alert", "template")
 BASE = dict(color="text", table="auto", reader="math", font=16, level=4)
 LEGACY = {"question", "solution", "annotation", "note", "supplement", "summary", "figure"}
@@ -14,7 +14,7 @@ DEFAULTS.update(question="heading", annotation="quote", summary="bold", figure="
                 meeting="heading", date="heading", journal="heading", excerpt="quote")
 # Keep the v1 public constants for existing callers and frozen benchmark controls.
 PRESETS = {
-    "学术": dict(BASE, **{k: DEFAULTS[k] for k in CATALOG if k in LEGACY}),
+    "学术": dict(BASE, color="block", **{k: DEFAULTS[k] for k in CATALOG if k in LEGACY}),
 }
 PRESETS["简洁"] = dict(PRESETS["学术"], question="bold", annotation="plain",
                      summary="plain", color="none", table="linear")

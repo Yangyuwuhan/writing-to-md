@@ -30,6 +30,13 @@ async function main() {
     if (process.env.STUDIO_SCREENSHOT) await page.screenshot({path: process.env.STUDIO_SCREENSHOT})
     await page.selectOption('#source-format', 'json')
     await page.locator('#live-preview .katex').first().waitFor()
+    await page.selectOption('#json-sample', 'blockInk')
+    await page.waitForFunction(() => document.querySelector('#live-preview').textContent.includes('因此'))
+    const proof = page.locator('#live-preview p > span[style]').filter({hasText:'因此'})
+    assert.equal(await proof.locator('.katex').count(), 3)
+    assert.equal(await proof.locator('.katex-error').count(), 0)
+    assert.ok(await proof.evaluate(el => [el, ...el.querySelectorAll('.katex-html .mord')]
+      .every(node => getComputedStyle(node).color === 'rgb(192, 0, 0)')))
     await page.selectOption('#json-sample', 'localInk')
     await page.waitForFunction(() => document.querySelector('#live-preview').textContent.includes('因数'))
     assert.equal(await page.locator('#live-preview span[style*="color"]').filter({hasText:'因数'}).count(), 1)

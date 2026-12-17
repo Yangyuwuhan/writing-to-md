@@ -45,6 +45,9 @@ def formatters(style, warnings):
     def colored_math(color, value):
         if color not in INK:
             raise ValueError("未知公式颜色 " + color)
+        # Standalone math and explicit subexpressions have no inline parent.
+        if cfg["color"] == "block" and cfg["reader"] != "basic":
+            return r"\textcolor{#" + INK[color] + "}{" + value + "}"
         if cfg["color"] == "full" and cfg["reader"] == "enhanced":
             return r"\textcolor{" + color + "}{" + value + "}"
         if cfg["color"] != "none":
@@ -60,6 +63,17 @@ def formatters(style, warnings):
         if cfg["reader"] == "basic":
             warn("通用模式不着色，笔迹颜色保留在源稿中")
             return raw
+        if cfg["color"] == "block":
+            if "$" in FORMULA.sub("", raw):
+                raise ValueError("着色范围须包含完整公式")
+            # Keep inline math and punctuation in a single inheritable color run.
+            # Display equations must retain their own Markdown delimiters.
+            chunks = re.split(r"(\$\$.+?\$\$)", raw)
+            return "".join(
+                "$$" + colored_math(color, part[2:-2]) + "$$" if i % 2 else
+                f'<span style="color:#{INK[color]}">{part}</span>' if part.strip() else part
+                for i, part in enumerate(chunks)
+            )
         result = []
         for i, part in enumerate(FORMULA.split(raw)):
             if i % 2:

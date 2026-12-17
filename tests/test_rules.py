@@ -44,7 +44,11 @@ class Rules(unittest.TestCase):
         plain = "x 与 $x$，$a+2ab$"
         self.assertEqual(styles.render(source, rb.preset("简洁"))[0], plain)
         text, warnings = styles.render(source, rb.preset("学术"))
-        self.assertIn("x 与 </span>$x$", text)
+        self.assertIn('>x 与 $x$</span>', text)
+        self.assertIn(r"$a+\textcolor{#1F6FEB}{2ab}$", text)
+        self.assertFalse(warnings)
+        old, warnings = styles.render(source, rb.profile(dict(options=dict(color="text"))))
+        self.assertIn("x 与 </span>$x$", old)
         self.assertTrue(warnings)
         self.assertIn(r"$a+\textcolor{blue}{2ab}$", styles.render(source, rb.preset("彩笔"))[0])
         nested = r"$\wtmInk{red}{\frac{x^{2}}{a_{i}}}$"
