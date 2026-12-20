@@ -1,0 +1,17 @@
+{
+  "id": "date",
+  "name": "日期",
+  "type": "content",
+  "cue": "日记或记录中的日期。",
+  "label": {
+    "mode": "source",
+    "value": ""
+  },
+  "layout": "heading",
+  "template": "",
+  "examples": [
+    {
+      "date": "4 月 6 日 星期日"
+    }
+  ]
+}

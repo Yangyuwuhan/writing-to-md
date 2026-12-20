@@ -1,0 +1,17 @@
+{
+  "id": "proof",
+  "name": "证明",
+  "type": "content",
+  "cue": "原稿已有的证明过程。",
+  "label": {
+    "mode": "default",
+    "value": "证"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "proof": "设两数为 $2m,2n$，则和为 $2(m+n)$。"
+    }
+  ]
+}

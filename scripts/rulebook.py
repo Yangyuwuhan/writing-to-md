@@ -1,176 +1,202 @@
-"""Rule schema and scene defaults. Shared by CLI, Studio and the renderer."""
+"""V3 module library, portable profiles and generated rule files."""
+import copy
 import json
+import os
 from pathlib import Path
 import re
+import tempfile
 
-CATALOG = json.loads((Path(__file__).resolve().parents[1] / "assets/modules.json").read_text(encoding="utf8"))
-CHOICES = {"reader": ("basic", "math", "enhanced"), "table": ("auto", "pipe", "mermaid", "html", "image", "array", "linear"),
-           "color": ("block", "markers", "none", "full")}
+BASE = Path(__file__).resolve().parents[1]
 LAYOUTS = ("plain", "bold", "heading", "quote", "alert", "template")
-BASE = dict(color="block", table="auto", reader="math", font=16, level=4, headingLevel=2)
-LEGACY = {"question", "solution", "annotation", "note", "supplement", "summary", "figure"}
-DEFAULTS = {k: "inherit" if v["parent"] else "bold" for k, v in CATALOG.items()}
-DEFAULTS.update(question="heading", annotation="quote", summary="bold", figure="plain",
-                meeting="heading", date="heading", journal="heading", excerpt="quote")
-# Keep the v1 public constants for existing callers and frozen benchmark controls.
-PRESETS = {
-    "学术": dict(BASE, **{k: DEFAULTS[k] for k in CATALOG if k in LEGACY}),
-}
-PRESETS["简洁"] = dict(PRESETS["学术"], question="bold", annotation="plain",
-                     summary="plain", color="none", table="linear")
-PRESETS["彩笔"] = dict(PRESETS["学术"], color="full", reader="enhanced", note="alert",
-                     summary="heading", figure="quote")
-SCENES = {"学术": "笔记", "办公": "办公", "日记": "日记", "杂记": "杂记",
-          "记事本": "记事本", "简洁": "笔记", "彩笔": "笔记"}
-SCENE_OPTIONS = {
-    "办公": dict(level=2, action="bold", decision="quote"),
-    "日记": dict(level=2, font=18, color="none", mood="plain"),
-    "杂记": dict(level=3, idea="heading"),
-    "记事本": dict(color="none", reader="basic", annotation="plain", checklist="heading", level=3),
-}
-ID = re.compile(r"[a-z][a-z0-9_-]{0,31}")
-FIELDS = {"name", "version", "enabled", "modules", "templates", "options", "overrides", "labels"}
-DEFAULT_LABELS = dict(solution="解", annotation="提示", note="注意", supplement="补充",
-                      summary="总结", definition="定义", proof="证", theorem="定理",
-                      pitfall="易错点", decision="决议", action="行动项", agenda="议程",
-                      mood="心情", reflection="回顾", idea="灵感", source="出处", reminder="提醒")
+BASIC = {"text", "heading", "image", "table"}
+RESERVED = {"math", "figure", "label", "ink", "level", "doubt", "old", "color",
+            "con", "prn", "aux", "nul", *(f"{p}{i}" for p in ("com", "lpt") for i in range(1, 10))}
+FIELDS = {"id", "name", "type", "cue", "label", "layout", "template", "examples"}
 
 
-def resolve_label(rule, key, original):
-    """None means omitted. An explicit empty string always suppresses the label."""
-    if original == "" or key not in rule["enabled"]:
-        return original or ""
-    setting = rule.get("labels", {}).get(key, {})
-    mode = setting.get("mode", "source")
-    if mode == "hidden":
-        return ""
-    if mode == "fixed" or (mode == "default" and original is None):
-        return setting["value"]
-    return original or ""
+def user_root(root=None):
+    return Path(root or os.getenv("WTM_RULE_HOME") or Path.home() / ".writing-to-md").expanduser().resolve()
 
 
+def builtin_ids():
+    return ({p.parent.name for p in (BASE / "rules").glob("*/rule.json")},
+            {p.stem for p in (BASE / "modules").glob("*.json")})
 
-def mapping(data, where):
-    if not isinstance(data, dict) or not all(isinstance(k, str) for k in data):
-        raise ValueError(f"{where} 必须是 JSON 对象")
+
+def check_id(key):
+    if not isinstance(key, str) or not re.fullmatch("[a-z][a-z0-9_-]{0,31}", key) or key in RESERVED:
+        raise ValueError(f"无效或保留的 ID {key!r}")
+    return key
+
+
+def fields(data, keys, where):
+    if not isinstance(data, dict) or set(data) != keys:
+        raise ValueError(f"{where} 字段应为 {', '.join(sorted(keys))}")
+
+
+def check_text(value, where):
+    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
+        raise ValueError(f"{where} 应为非空单行文字")
+
+
+def check_module(m):
+    fields(m, FIELDS, "模块")
+    key = check_id(m["id"])
+    expected = {key} if key in BASIC else (BASIC | {"content"} if key not in builtin_ids()[1] else {"content"})
+    if not isinstance(m["type"], str) or m["type"] not in expected:
+        raise ValueError(f"{key} 模块类型不正确")
+    for name in ("name", "cue"):
+        check_text(m[name], key + "." + name)
+    label = m["label"]
+    fields(label, {"mode", "value"}, key + ".label")
+    if label["mode"] not in ("source", "default", "hidden", "fixed") or not isinstance(label["value"], str):
+        raise ValueError(f"{key} 标签设置无效")
+    if label["value"] or label["mode"] in ("default", "fixed"):
+        check_text(label["value"], key + ".label")
+    template = m["template"]
+    if m["layout"] not in LAYOUTS or not isinstance(template, str):
+        raise ValueError(f"{key} 排版设置无效")
+    if template or m["layout"] == "template":
+        rest = template.replace("{{label}}", "").replace("{{body}}", "")
+        if (template.count("{{body}}") != 1 or template.count("{{label}}") > 1 or "{{" in rest or "}}" in rest
+                or "\0" in template or re.search(r"<!--|<\s*/?[a-zA-Z]|!\[|\]\(", template)):
+            raise ValueError(f"{key} 模板须含一个 {{{{body}}}}，可含一个 {{{{label}}}}，不支持 HTML、链接、图片或其他变量")
+    examples = m["examples"]
+    if not isinstance(examples, list) or not examples or not all(
+            (key == "text" and isinstance(block, str)) or
+            (isinstance(block, dict) and key in block) for block in examples):
+        raise ValueError(f"{key} 需要本模块的示例块数组")
+
+
+def check_header(rule, extra):
+    fields(rule, {"version", "id", "name", "modules", "color", extra}, "规则")
+    check_id(rule["id"])
+    check_text(rule["name"], "规则名")
+    if type(rule["version"]) is not int or rule["version"] != 3 or rule["color"] not in ("default", "markers", "none"):
+        raise ValueError("需要 V3 规则及有效颜色模式")
+    if not isinstance(rule["modules"], list):
+        raise ValueError("modules 必须是数组")
+
+
+def validate_profile(profile):
+    check_header(profile, "builtin")
+    if type(profile["builtin"]) is not bool:
+        raise ValueError("builtin 必须为布尔值")
+    seen = set()
+    for m in profile["modules"]:
+        check_module(m)
+        if m["id"] in seen:
+            raise ValueError(f"重复模块 {m['id']}")
+        seen.add(m["id"])
+    if "text" not in seen:
+        raise ValueError("规则须包含 text")
+    return profile
+
+
+def resolve(rule, modules):
+    check_header(rule, "overrides")
+    overrides = rule["overrides"]
+    items = []
+    if not isinstance(overrides, dict) or any(k not in rule["modules"] for k in overrides):
+        raise ValueError("overrides 只能修改已启用模块")
+    for key in rule["modules"]:
+        check_id(key)
+        if key not in modules:
+            raise ValueError(f"未找到模块 {key}")
+        m = modules[key]
+        check_module(m)
+        patch = overrides.get(key, {})
+        if m["id"] != key or not isinstance(patch, dict) or set(patch) - (FIELDS - {"id", "type"}):
+            raise ValueError(f"{key} 引用或覆盖无效")
+        items.append(copy.deepcopy({**m, **patch}))
+    return validate_profile(dict(version=3, id=rule["id"], name=rule["name"], color=rule["color"],
+                                 builtin=rule["id"] in builtin_ids()[0], modules=items))
+
+
+def library(root=None):
+    from document import parse
+    data = {"rules": {}, "modules": {}}
+    for base in (BASE, user_root(root)):
+        for group, pattern in (("modules", "*.json"), ("rules", "*/rule.json")):
+            for path in sorted((base / group).glob(pattern)):
+                item = parse(path.read_text(encoding="utf-8-sig"))
+                key = check_id(path.stem if group == "modules" else path.parent.name)
+                if not isinstance(item, dict) or item.get("id") != key or key in data[group]:
+                    raise ValueError(f"ID 重复或与路径不符 {path}")
+                if group == "modules":
+                    check_module(item)
+                data[group][key] = item
     return data
 
 
-def check_text(s, what, limit=160, *, multiline=False, optional=False):
-    if (not isinstance(s, str) or len(s) > limit or not optional and not s.strip()
-            or "\0" in s or not multiline and ("\n" in s or "\r" in s or "-->" in s or "<!--" in s)):
-        raise ValueError(f"{what} 内容无效，最多 {limit} 字符")
-    return s
+def load_rule(id, root=None):
+    data = library(root)
+    if check_id(id) not in data["rules"]:
+        raise ValueError(f"未找到规则 {id}")
+    return resolve(data["rules"][id], data["modules"])
 
 
-def spec(key, data):
-    if set(mapping(data, key)) - {"title", "example", "cue", "parent", "group"}:
-        raise ValueError(f"{key} 存在未知属性")
-    title = check_text(data.get("title"), key)
-    parent = check_text(data.get("parent", "annotation"), f"{key}.parent", optional=True)
-    cue = check_text(data.get("cue", ""), f"{key}.cue", 500, optional=True)
-    group = check_text(data.get("group", "自定义"), f"{key}.group")
-    default = f"<!-- wtm:{key} {title} -->\n示例正文\n<!-- /wtm:{key} -->"
-    example = check_text(data.get("example", default), f"{key}.example", 20000, multiline=True, optional=True)
-    return dict(title=title, parent=parent, cue=cue, group=group, example=example)
+def dump(data):
+    return json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
 
 
-def catalog(rule):
-    items = {k: {**v, **rule["overrides"].get(k, {})} for k, v in CATALOG.items()}
-    return {**items, **rule["modules"]}
+def write_file(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf8", newline="\n", delete=False)
+    try:
+        with f:
+            f.write(value)
+        os.replace(f.name, path)
+    finally:
+        Path(f.name).unlink(missing_ok=True)
 
 
-def ancestors(items, key):
-    seen = set()
-    while key:
-        if key not in items or key in seen:
-            raise ValueError(f"模块不存在或存在循环继承：{key}")
-        seen.add(key)
-        yield key
-        key = items[key]["parent"]
+def check_examples(profile, modules):
+    from document import Page
+    for m in modules:
+        for block in m["examples"]:
+            try:
+                Page([block], profile, 1)
+            except ValueError as exc:
+                raise ValueError(f"{m['id']} 示例无效 · {exc}") from exc
 
 
-def profile(data):
-    """Validate, migrate legacy profiles and resolve one portable snapshot."""
-    mapping(data, "规则")
-    if not data:
-        return preset("学术")
-    if set(data) - FIELDS:
-        raise ValueError(f"未知规则字段：{sorted(set(data) - FIELDS)}")
-    version = data.get("version", 1)
-    if type(version) is not int or version not in (1, 2):
-        raise ValueError("仅支持版本 1 或 2")
-    name = check_text(data.get("name", "学术"), "规则名称")
-    custom, overrides = {}, {}
-    for k, v in mapping(data.get("modules", {}), "modules").items():
-        if not ID.fullmatch(k) or k in CATALOG or k in BASE or k in ("constructor", "prototype"):
-            raise ValueError(f"无效或重复的模块名 {k}")
-        custom[k] = spec(k, {"title": v} if isinstance(v, str) else v)
-    for k, v in mapping(data.get("overrides", {}), "overrides").items():
-        if k not in CATALOG:
-            raise ValueError(f"无法修改未知内置模块 {k}")
-        spec(k, {**CATALOG[k], **mapping(v, k)})
-        overrides[k] = dict(v)
-    rule = dict(version=2, name=name, modules=custom, overrides=overrides)
-    items = catalog(rule)
-    options = {**BASE, **DEFAULTS, **{k: "inherit" if v["parent"] else "plain" for k, v in custom.items()}}
-    for k in items:
-        list(ancestors(items, k))
-    # Earlier project snapshots omitted labels and must keep source-only behavior.
-    labels = {}
-    for k, setting in mapping(data.get("labels", {}), "labels").items():
-        if k not in items or set(mapping(setting, k)) - {"mode", "value"}:
-            raise ValueError(f"{k} 标签配置无效")
-        mode = setting.get("mode", "default")
-        if mode not in ("source", "default", "fixed", "hidden"):
-            raise ValueError(f"{k} 标签策略无效")
-        value = check_text(setting.get("value", ""), f"labels.{k}", optional=mode in ("source", "hidden"))
-        if any(c in value for c in "<>\t$\x60") or "【" in value or "![" in value:
-            raise ValueError(f"{k} 默认标签请使用普通文字")
-        labels[k] = dict(mode=mode, value=value)
-    rule["labels"] = labels
-    opts = mapping(data.get("options", {}), "options")
-    if set(opts) - set(options):
-        raise ValueError(f"未知选项 {sorted(set(opts) - set(options))}")
-    options.update(opts)
-    # Read old snapshots without exposing the retired option in new rules.
-    if options["table"] == "grid":
-        options["table"] = "array"
-    if options["color"] == "text":
-        options["color"] = "block"
-    for k, bounds in {"level": (2, 4), "headingLevel": (2, 4), "font": (12, 24)}.items():
-        if type(options[k]) is not int or not bounds[0] <= options[k] <= bounds[1]:
-            raise ValueError(f"{k} 必须为 {bounds[0]} 至 {bounds[1]} 的整数")
-    for k, values in CHOICES.items():
-        if options[k] not in values:
-            raise ValueError(f"无效的 {k} 选项")
-    templates = mapping(data.get("templates", {}), "templates")
-    for k, template in templates.items():
-        check_text(template, k, 5000, multiline=True)
-        if (k not in items or any(template.count(t) != 1 for t in ("{{label}}", "{{body}}"))
-                or "<" in template or "{{" in re.sub(r"{{(label|body)}}", "", template)):
-            raise ValueError(f"{k} 模板须各含一次 {{{{label}}}}、{{{{body}}}}，不支持 HTML 和其他变量")
-    for k, item in items.items():
-        mode = options[k]
-        if mode not in LAYOUTS and not (mode == "inherit" and item["parent"]):
-            raise ValueError(f"{k} 的排版或继承设置无效")
-        if mode == "template" and k not in templates:
-            raise ValueError(f"{k} 缺少自定义模板")
-    enabled = data.get("enabled", list(items))
-    if not isinstance(enabled, list) or any(not isinstance(k, str) or k not in items for k in enabled):
-        raise ValueError("enabled 必须是已定义模块的标识列表")
-    selected = {part for k in enabled for part in ancestors(items, k)}
-    rule.update(options=options, enabled=[k for k in items if k in selected], templates=dict(templates))
-    return rule
+def artifacts(profile):
+    import page_schema
+    validate_profile(profile)
+    check_examples(profile, profile["modules"])
+    return {"RULE.md": page_schema.instructions(profile), "GUIDE.md": page_schema.instructions(profile, full=True),
+            "schema.json": dump(page_schema.schema(profile))}
 
 
-def preset(name):
-    if name not in SCENES:
-        raise ValueError(f"未知预设 {name}")
-    return profile(dict(name=name, labels={k: dict(mode="default", value=v) for k, v in DEFAULT_LABELS.items()},
-                        options=PRESETS.get(name, SCENE_OPTIONS.get(name)),
-                        enabled=[k for k, v in CATALOG.items() if v["group"] in ("通用", SCENES[name])]))
-
-
-def load(path):
-    return profile(json.loads(path.read_text(encoding="utf-8-sig"))) if path else preset("学术")
+def save_rule(raw_rule, custom_modules, root=None):
+    base = user_root(root)
+    check_header(raw_rule, "overrides")
+    rid = raw_rule["id"]
+    rules, modules = builtin_ids()
+    if not isinstance(custom_modules, dict) or rid in rules or modules.intersection(custom_modules):
+        raise ValueError("内置规则和模块只读，请使用新 ID 和自定义模块对象")
+    data = library(base)
+    files = {}
+    for key, m in custom_modules.items():
+        check_module(m)
+        if check_id(key) != m["id"]:
+            raise ValueError(f"模块 ID 不一致 {key}")
+        files[base / "modules" / (key + ".json")] = dump(m)
+    data["modules"].update(custom_modules)
+    if custom_modules:
+        # A module may be unused or have its examples overridden in every current rule.
+        check_examples(dict(raw_rule, modules=list(data["modules"].values())), custom_modules.values())
+    data["rules"][rid] = raw_rule
+    files[base / "rules" / rid / "rule.json"] = dump(raw_rule)
+    for key, rule in data["rules"].items():
+        if key == rid or (key not in rules and any(k in rule["modules"] for k in custom_modules)):
+            profile = resolve(rule, data["modules"])
+            for name, value in artifacts(profile).items():
+                files[base / "rules" / key / name] = value
+    for path in files:
+        if not path.resolve().is_relative_to(base) or path.resolve().is_relative_to(BASE):
+            raise ValueError(f"用户库必须独立于技能目录 {path}")
+    for path, value in files.items():
+        write_file(path, value)
+    return resolve(raw_rule, data["modules"])

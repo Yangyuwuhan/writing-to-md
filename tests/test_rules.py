@@ -1,81 +1,94 @@
-"""Schema, renderer and fallback regressions. Standard library only."""
-import sys
-import unittest
+import json
 from pathlib import Path
+import re
+import sys
+import tempfile
+import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import build_rules
+from document import Page
 import rulebook as rb
-import styles
+from smoke_support import run
 
 
-class Rules(unittest.TestCase):
-    def test_custom_tree(self):
-        rule = rb.profile(dict(enabled=["leaf"], modules={
-            "leaf": dict(title="子", parent="parent"), "parent": "父"},
-            templates={"annotation": "{{label}} — {{body}}"}, options={"annotation": "template"}))
-        self.assertEqual(set(rule["enabled"]), {"leaf", "parent", "annotation"})
-        self.assertEqual(rb.profile(rule), rule)
-        text = "<!-- wtm:leaf 原文 -->\n{{label}}\n<!-- /wtm:leaf -->"
-        self.assertEqual(styles.render(text, rule), ("原文 — {{label}}", []))
-        rule["enabled"] = []
-        out, warnings = styles.render(text, rule)
-        self.assertEqual(out, "原文\n\n{{label}}")
-        self.assertTrue(warnings)
+class RulesTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.data = rb.library(self.root)
 
-    def test_reject_invalid(self):
-        for data in [
-            {"modules": {"table": "冲突"}}, {"version": True}, {"enabled": "note"},
-            {"options": {"font": 25}}, {"options": {"level": True}},
-            {"templates": {"note": "{{body}}"}}, {"options": {"note": "template"}},
-            {"overrides": {"annotation": {"parent": "note"}}},
-            {"modules": {"x": {"title": "A", "parent": "missing"}}},
-            {"overrides": {"question": {"example": "<!-- wtm:note -->"}}}
-        ]:
-            with self.subTest(data=data), self.assertRaises(ValueError):
-                styles.checked_profile(data)
-        for source in ("<!-- wtm:note -->", "<!-- /wtm:note -->", "<!-- wtm:unknown -->",
-                       "<!-- ink:blue -->$x<!-- /ink -->$", r"\wtmInk{red}{x}",
-                       r"$\wtmInk{red}{\wtmInk{blue}{x}}$", "<!-- ink:red -->a"):
-            with self.subTest(source=source), self.assertRaises(ValueError):
-                styles.render(source, rb.profile({}))
+    def test_bundled(self):
+        self.assertEqual(build_rules.build(check=True, root=self.root), 6)
+        for key, expected in (("study", "text heading image table question solution annotation note supplement summary definition theorem proposition proof"),
+                              ("daily", "text date supplement")):
+            profile = rb.load_rule(key, self.root)
+            self.assertEqual([m["id"] for m in profile["modules"]], expected.split())
+            generated = rb.artifacts(profile)
+            for name in ("RULE.md", "GUIDE.md"):
+                pages = re.findall(r"```json\n(.*?)\n```", generated[name], re.S)
+                self.assertTrue(pages)
+                for page in pages:
+                    self.assertTrue(Page(json.loads(page), profile).markdown)
+            schema = json.loads(generated["schema.json"])
+            self.assertEqual([b["required"][0] for b in schema["$defs"]["block"]["oneOf"][1:]], expected.split())
+        self.assertEqual(Page([{"supplement": "备忘"}], profile).markdown, "备忘")
 
-    def test_color(self):
-        source = r"<!-- ink:red -->x 与 $x$<!-- /ink -->，$a+\wtmInk{blue}{2ab}$"
-        plain = "x 与 $x$，$a+2ab$"
-        self.assertEqual(styles.render(source, rb.preset("简洁"))[0], plain)
-        text, warnings = styles.render(source, rb.preset("学术"))
-        self.assertIn('>x 与 $x$</span>', text)
-        self.assertIn(r"$a+\textcolor{#1F6FEB}{2ab}$", text)
-        self.assertFalse(warnings)
-        old, warnings = styles.render(source, rb.profile(dict(options=dict(color="text"))))
-        self.assertEqual((old, warnings), (text, []))
-        self.assertEqual(set(rb.CHOICES["color"]), {"block", "markers", "full", "none"})
-        for scene in rb.SCENES:
-            self.assertIn(rb.preset(scene)["options"]["color"], rb.CHOICES["color"])
-        for reader in ("math", "basic"):
-            rule = rb.profile(dict(options=dict(color="full", reader=reader)))
-            actual, warnings = styles.render(source, rule)
-            self.assertEqual(actual, text if reader == "math" else plain)
-            self.assertTrue(warnings)
-        self.assertIn(r"$a+\textcolor{#1F6FEB}{2ab}$", styles.render(source, rb.preset("彩笔"))[0])
-        nested = r"$\wtmInk{red}{\frac{x^{2}}{a_{i}}}$"
-        self.assertEqual(styles.render(nested, rb.preset("简洁"))[0], r"$\frac{x^{2}}{a_{i}}$")
-        code = chr(96) + source + chr(96) + "\n~~~\n<!-- wtm:note -->\n~~~"
-        self.assertEqual(styles.render(code, rb.preset("彩笔")), (code, []))
-
-    def test_tables(self):
-        def table(body, **options):
-            return styles.render("<!-- wtm:table -->\n" + body + "\n<!-- /wtm:table -->",
-                                 rb.profile(dict(options=options)))[0]
-        self.assertEqual(table("  | A | B\nx | 1 | 2\n^ | 3 | <"),
-                         "| - | A | B |\n| --- | --- | --- |\n| x | 1 | 2 |\n| x | 3 | 3 |")
-        self.assertIn(r"\begin{array}{cc}", table("$a$ | $b$\n$x$ | $y$"))
-        self.assertIn("$$\nx+y\n$$", table("A | B\n1 | $$x+y$$", table="pipe"))
-        self.assertNotIn("|", table("A | B\n1 | $x$", reader="basic"))
-        self.assertIn("$|x|$", table("A | B\n1 | $|x|$"))
-        self.assertIn("$P(A | B)$", table("A | B\n1 | $P(A | B)$"))
+    def test_validation(self):
+        daily = self.data["rules"]["daily"]
+        for change in (dict(version=2), dict(id="../custom"), dict(modules=["text", "text"]),
+                       dict(modules=["text", "missing"]), dict(modules=["date"]),
+                       dict(overrides={"table": {}}), dict(overrides={"text": {"type": "content"}}),
+                       dict(overrides={"date": {"layout": "template", "template": "{{bad}}{{body}}"}})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                rb.resolve(dict(daily, **change), self.data["modules"])
         with self.assertRaises(ValueError):
-            table("A | B\n1")
+            rb.save_rule(daily, {}, self.root)
+        with self.assertRaises(ValueError):
+            rb.save_rule(dict(daily, id="personal"), {"date": self.data["modules"]["date"]}, self.root)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_shared_module(self):
+        item = dict(self.data["modules"]["date"], id="topic", examples=[{"topic": "短文"}])
+        rule = dict(self.data["rules"]["daily"], id="one", modules=["text", "topic"], overrides={})
+        snapshot = rb.save_rule(rule, {"topic": item}, self.root)
+        rb.save_rule(dict(rule, id="two"), {}, self.root)
+        rb.save_rule(rule, {"topic": dict(item, cue="新的提示")}, self.root)
+        self.assertEqual(build_rules.build(check=True, root=self.root), 12)
+        self.assertIn("新的提示", (self.root / "rules/two/RULE.md").read_text(encoding="utf8"))
+        self.assertNotIn("新的提示", rb.artifacts(rb.validate_profile(snapshot))["RULE.md"])
+        with self.assertRaises(ValueError):
+            rb.save_rule(rule, {"topic": dict(item, examples=[{"topic": [{"math": "x"}]}])}, self.root)
+        self.assertEqual(rb.load_rule("one", self.root)["modules"][-1]["cue"], "新的提示")
+        self.assertNotIn("one", rb.library(self.root / "other")["rules"])
+
+    def test_can_clone_basic_types(self):
+        copies = {}
+        for original in ("text", "table", "image", "heading"):
+            new = "my_" + original
+            item = self.data["modules"][original]
+            examples = [{new:b} if isinstance(b,str) else
+                        {(new if k == original else k):v for k,v in b.items()} for b in item["examples"]]
+            copies[new] = dict(item, id=new, examples=examples)
+        raw = dict(self.data["rules"]["study"], id="copy", modules=["text",*copies])
+        profile = rb.save_rule(raw, copies, self.root)
+        page = Page([{"my_table":"|A|B|\n|---|---|\n| |0|"}, {"my_heading":"小节","level":3},
+                     {"my_image":[1,1,500,500]}, {"my_text":"正文"}],profile)
+        self.assertIn("### 小节",page.markdown)
+        self.assertIn("图 p1-1",page.markdown)
+        self.assertEqual(page.counts["table"],1)
+
+    def test_cli(self):
+        run("rules.py", "--library", self.root, "create", "mini", "--modules", "text", "heading")
+        run("rules.py", "clone", "mini", "another", "--library", self.root)
+        path = self.root / "rules/another/GUIDE.md"
+        path.write_text("stale", encoding="utf8")
+        with self.assertRaises(ValueError):
+            build_rules.build(check=True, root=self.root)
+        self.assertEqual(path.read_text(encoding="utf8"), "stale")
+        run("build_rules.py", "--rule", "another", "--library", self.root)
+        run("build_rules.py", "--check", "--library", self.root)
 
 
 if __name__ == "__main__":

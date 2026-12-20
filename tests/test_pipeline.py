@@ -19,7 +19,7 @@ def check_release_and_cleanup() -> None:
         final = project / "final"
         run("finalize.py", "--work", str(project))
         check((final / "note.md").is_file(), "final note missing")
-        check((final / "figures" / "page-002-figure-1.png").is_file(), "final figure missing")
+        check(len(list((final / "figures").glob("page-002-crop-*.png"))) == 1, "final figure missing")
         manifest = json.loads((final / "manifest.json").read_text(encoding="utf-8"))
         check(manifest["released"] is True, "clean final should be released")
         check(manifest["pages"] == 2, "final page count")
@@ -53,10 +53,8 @@ def check_release_gate() -> None:
         )
         run("finalize.py", "--work", str(gate), expect=2)
         check(not (gate / "final").exists(), "final created despite mdcheck failure")
-        run("finalize.py", "--work", str(gate), "--allow-errors")
-        gate_manifest = json.loads((gate / "final" / "manifest.json").read_text(encoding="utf-8"))
-        check(gate_manifest["released"] is False, "allow-errors must write released=false")
-        run("cleanup.py", "--work", str(gate), expect=2)
+        run("finalize.py", "--work", str(gate), "--allow-errors", expect=2)
+        check(not (gate / "final").exists(), "stale draft released with allow-errors")
 
 
 def main() -> None:

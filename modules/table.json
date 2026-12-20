@@ -1,0 +1,34 @@
+{
+  "id": "table",
+  "name": "表格",
+  "type": "table",
+  "cue": "普通表用管道表，数学表用 array，流程图用静态 Mermaid，合并格用 HTML，难以还原时裁图。",
+  "label": {
+    "mode": "source",
+    "value": ""
+  },
+  "layout": "plain",
+  "template": "",
+  "examples": [
+    {
+      "table": "|项目|数量|\n|---|---|\n|样本|3|"
+    },
+    {
+      "table": "\\begin{array}{c|cc}X&0&1\\\\\\hline P&0.4&0.6\\end{array}"
+    },
+    {
+      "table": "flowchart TD\nA[开始] --> B[结束]"
+    },
+    {
+      "table": "<table><tr><th colspan=\"2\">甲</th></tr><tr><td>1</td><td>2</td></tr></table>"
+    },
+    {
+      "table": [
+        50,
+        200,
+        950,
+        700
+      ]
+    }
+  ]
+}

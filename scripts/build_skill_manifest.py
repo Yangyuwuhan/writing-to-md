@@ -5,7 +5,7 @@ Usage:
     python build_skill_manifest.py          # write skill.json
     python build_skill_manifest.py --check  # verify only, no writes
 
-The manifest has no version field on purpose: this skill is still in development.
+The V3 distribution includes rule definitions and generated files.
 """
 from __future__ import annotations
 
@@ -27,16 +27,6 @@ REQUIRED = [
     "install.sh",
     "install.ps1",
     "assets/selftest.png",
-    "assets/modules.json",
-    "references/output-spec.md",
-    "references/styles.md",
-    "references/modules.md",
-    "references/json.md",
-    "references/handbook.md",
-    "references/testing.md",
-    "references/operations.md",
-    "references/troubleshooting.md",
-    "references/prompts/recognize.md",
 ]
 
 
@@ -60,7 +50,8 @@ def build() -> dict:
     files: dict[str, dict] = {}
     missing: list[str] = []
     paths = list(REQUIRED)
-    paths += [p.relative_to(SKILL_DIR).as_posix() for p in (SKILL_DIR / "studio").rglob("*") if p.is_file()]
+    for folder in ("studio", "rules", "modules", "references"):
+        paths += [p.relative_to(SKILL_DIR).as_posix() for p in (SKILL_DIR / folder).rglob("*") if p.is_file()]
     paths += [f"scripts/{path.name}" for path in sorted((SKILL_DIR / "scripts").glob("*.py"))]
     for relative in sorted(set(paths)):
         path = SKILL_DIR / relative
@@ -73,6 +64,7 @@ def build() -> dict:
     width, height = png_size(SKILL_DIR / "assets/selftest.png")
     return {
         "name": "writing-to-md",
+        "version": "3.0.0-experimental",
         "files": files,
         "selftest": {
             "file": "assets/selftest.png",

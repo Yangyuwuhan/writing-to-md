@@ -1,0 +1,25 @@
+{
+  "id": "solution",
+  "name": "解答",
+  "type": "content",
+  "cue": "只录原稿已有解答，空白不补。",
+  "label": {
+    "mode": "default",
+    "value": "解"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "solution": "$x+1=3$。"
+    },
+    {
+      "solution": "所以结果是 3。",
+      "label": ""
+    },
+    {
+      "solution": ["由【【blue:定义】】可得", "$$f'(x)=2x$$", "$$\\begin{aligned}a&=b+c\\\\&=d\\end{aligned}$$"],
+      "ink": "red"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "theorem",
+  "name": "定理",
+  "type": "content",
+  "cue": "原稿标明的定理。",
+  "label": {
+    "mode": "default",
+    "value": "定理"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "theorem": "直角三角形两直角边的平方和等于斜边的平方。"
+    }
+  ]
+}

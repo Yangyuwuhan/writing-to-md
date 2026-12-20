@@ -5,7 +5,7 @@ import json
 
 from PIL import Image
 
-from smoke_support import check, fixture, ingest, run
+from smoke_support import check, fixture, scan_import as ingest, run
 
 
 def check_ingest() -> None:

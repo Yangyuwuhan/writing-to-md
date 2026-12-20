@@ -1,71 +1,53 @@
-# 操作手册
+# 项目与复核操作
 
-安装入口见[仓库 README](../README.md)，Agent 主流程见 [SKILL.md](../SKILL.md)。以下命令中的 `python` 代表同一个已安装依赖的解释器。若使用技能自带的安装脚本，解释器通常位于 Linux/macOS 的 `.venv/bin/python` 或 Windows 的 `.venv\Scripts\python.exe`。
+以下 `P` 是项目目录。工作目录为 Skill 所在目录。所有命令接受路径中的空格和中文。
 
-## 项目目录和导入
+## 输入与提交
 
-通常用[四步流程](../SKILL.md#转录流程)。下列命令用于单独导入，例如调整 PDF 分辨率。`flow.py start` 会额外保存项目规则 `style.json`，单独导入时可自行放入该文件，缺省使用学术预设。
-
-```text
-python <skill>/scripts/ingest.py --input "<图片、PDF 或目录>"
-python <skill>/scripts/ingest.py --input "<输入>" --work "<新建或空目录>"
+```bash
+python scripts/flow.py start --input "输入目录" --work "P" --rule study --review-mode quick
+python scripts/flow.py batch --work "P"
+python scripts/flow.py status --work "P"
+python scripts/flow.py finish --work "P" --title "笔记"
 ```
 
-仅扫描目录顶层的 PNG、JPEG、WebP、TIFF、BMP 和 PDF，按文件名自然排序。建议按页编号命名。摄取 HEIC 或 RAW 前先转为支持的格式，双页扫描必要时先拆为单页。PDF 可用 `--dpi` 调整转换分辨率，默认 300。自动建项目时，`--root` 指定父目录，`--name` 指定名称，冲突时自动追加序号。显式 `--work` 时使用新建或空目录。
+可以输入 PDF、PNG、JPEG、WEBP、TIFF、BMP 或包含这些文件的目录。目录仅处理顶层支持的文件，数字自然排序。原稿副本保存在 `input/`，页图保存在 `pages/`。输入目录与项目分开。重复使用已有项目时跳过 start。
 
-| 目录 | 内容 |
-|---|---|
-| `input/` | 扫描件副本 |
-| `pages/` | 逐页 PNG 和 `pages.json` |
-| `transcripts/` | [JSON 页](json.md)及置信度。旧项目使用 Markdown 和可选的置信度文件 |
-| `draft/` | 汇总正文、清单及裁图源 |
-| `checks/` | 疑点、检查报告和放大复核图 |
-| `final/` | 自包含的[交付包](output-spec.md#交付包) |
+逐页提交可运行 `python scripts/flow.py page --work P --page 3 --file P/incoming/page-003.json`。未给文件时从标准输入读取。可附 `--figures 2 --tables 1` 校验已知数量。图片按唯一坐标计，裁切表格只计入表格。批量可用 `--dir` 另选数组目录，用 `--pages 1,3-5 --figures 3=2 --tables 3=1` 限定范围和计数。单个失败不会撤销同批其他成功页，命令会返回非零状态。先看 failed，再单独重交。
 
-## 并行转录
+## 何时再次读图
 
-以下分派模板适用于 JSON 项目。按宿主的并发上限分波启动。末批可少于目标页数，页面特别密集时可缩小批次。建议每项目不超过 30 页。
+| 选项 | 自动生成材料的页 | 交付条件 |
+| --- | --- | --- |
+| quick | 无 | 机器检查通过，疑点仍在报告 |
+| focused | 含疑点、警告或裁图的页 | 这些页均已登记 |
+| full | 所有已提交页 | 每页都已登记，包括空白页 |
 
-1. 主 Agent 先完成自检和导入，用 `pages/pages.json` 确定总页数，划分互不重叠的页段。调用前确认宿主允许分派，子代理能读取页图、技能文档并写入项目目录。
-2. 为每个页段填好[子代理分派模板](prompts/recognize.md#子代理分派模板)，同时提供技能目录和项目目录的绝对路径。
-3. 主 Agent 等任务结束，再对照 `pages.json` 逐页验收。用 `flow.py status --work "<项目>"` 核对页码、锚点与元数据，再人工检查正文和裁图。旧项目可缺少置信度文件。缺页或失败页由主 Agent 补做，或在原任务结束后重派。验收通过后由主 Agent 组装、校验并发布。
+在 start 设置默认等级。finish 可以用 `--review-mode full` 或 `--review-mode focused` 临时提高等级。重试时带上同一个参数。若有缺失的复核记录，交付会停止，原交付包保留。已存在 final 时加 `--force` 才会重建，旧包自动改名备份。
 
-宿主没有可用子代理，或子代理无法访问同一个项目时，主 Agent 按相同的逐页规则处理。
+1. 查看自动生成的 `checks/visual-review.html`，其中含原图、文字、疑点、裁框与新旧差异。也可手动运行 `python scripts/flow.py review --work P --pages 2,4`。自选页预览会更新面板，其他页的登记不受影响。
+2. 核对原文、所有公式端点、图中标签、旁注和表内空白。用 `python scripts/flow.py reframe --work P --page 4 --box 1=90,230,870,640 --force` 按对照图上的序号改框。可多次传入 `--box`。同一坐标被复用时同步调整。
+3. 对需要改字的页重写对应数组，再运行 `python scripts/flow.py batch --work P --pages 4 --force`。页面文字、原图、规则快照或版本变化会令原登记失效。修订后重新打开当前对照。
+4. 只对已实际核对的页执行 `python scripts/flow.py review --work P --checked 2,4`。重新执行 finish。登记是操作者对已完成目视复核的声明。
 
-## 裁图和复核
+## 版本和测量
 
-```text
-python <skill>/scripts/crop.py --work "<项目>" --page 3 --bbox 300,700,2100,1500 --out draft/figures/page-003-figure-1.png
-python <skill>/scripts/crop.py --work "<项目>" --page 3 --bbox-norm 120,340,260,380 --out checks/zoom-page-003.png --scale 2 --max-side 2200
+```bash
+python scripts/flow.py history --work P --page 4
+python scripts/flow.py restore --work P --page 4 --revision 1 --force
+python scripts/flow.py metrics --work P
 ```
 
-`--bbox` 使用像素坐标，`--bbox-norm` 使用 0–1000 的归一化坐标，均按左、上、右、下排列。交付裁图和临时复核图放在不同目录。
+`history/page-NNN/vNNNN/` 保留已接收源数组、规范页和摘要。恢复会新增版本。被校验退回的输入与原因放入同页 `rejected/`。自动检测到的外部改动在下次覆盖前也会归档。避免直接修改 `transcripts/`。原始数组与归档可能含有敏感文字，仅在自己保管的项目中保留。
 
-## 组装和发布参数
+成功交付时 `metrics/summary.json` 记录申请提交的页数、首次通过率、退回次数、修订数、改框数、待确认块数、JSON 与成稿字节数。首次通过率分母含只有退回记录的页。脚本耗时为启动、提交、改框、复核、恢复和交付各次命令执行时间之和，包含失败尝试，排除只读统计和状态查询。项目经过时间包括等待。模型 token、推理时长和账单只能由宿主提供，此处不推算。
 
-- `assemble.py --work <项目> --title <标题>` 写组装稿。重建已有组装稿加 `--force`，旧稿保留备份。
-- `mdcheck.py --work <项目>` 检查组装稿并写入 `checks/mdcheck.json`。
-- `finalize.py --work <项目>` 生成 `final/`。已有交付需加 `--force` 才能替换，旧包会备份。仅在需要保留校验未通过的材料时使用 `--allow-errors`，其清单标为未发布。
+## 整理交付包
 
-## 归档与按页重组
-
-```text
-python <skill>/scripts/package.py archive "<项目>/final" --into "<知识库目录>"
-python <skill>/scripts/package.py split "<笔记包>" --part 1-2 "第一部分" --part 3-5 "第二部分" --into "<输出目录>"
-python <skill>/scripts/package.py merge "<第一部分>" "<第二部分>" --title "合并笔记" --into "<输出目录>"
+```bash
+python scripts/package.py archive "P/final" --into "资料库"
+python scripts/package.py split "P/final" --part 1-3 "上篇" --part 4-6 "下篇" --into "资料库"
+python scripts/package.py merge "资料库/上篇" "资料库/下篇" --title "合订本" --into "资料库"
 ```
 
-每个输入都是已发布的笔记包，可以是项目的 `final/`、旧版交付包或此前的归档与重组结果。输出用标题命名，同名追加序号。使用时打开输出目录里的 `README.md`，移动或打包时带上整个目录。
-
-拆分使用当前包里的页码，从 1 开始，范围包含两端。可以用 `3,1-2` 保留指定顺序，同一子包内页码不可重复。可重复传入 `--part` 输出多个子包。合并依照参数顺序读取整包。重组后的页码重新连续编号，源页记录保留在清单中。输入包保持原样。
-
-## 清理和开发校验
-
-```text
-python <skill>/scripts/cleanup.py --work "<项目>"
-python <skill>/scripts/cleanup.py --work "<项目>" --apply
-```
-
-首条命令只预演。默认保留 `final/`、`input/` 和 `project.json`。`--keep transcripts` 可保留片段，`--include-input` 会将扫描件副本加入清理范围，须先保证原始扫描有备份。仍有未重新发布的修改时，先发布再清理。
-
-修改技能文件后运行 `python scripts/build_skill_manifest.py` 更新完整性清单，再运行 `python tests/smoke.py`。常见错误见[故障排查](troubleshooting.md)。
+使用 V3 完整交付包。拆分和合并会重排页码、重写图片路径和脚注引用、同步疑点及目视范围。原包保持不动。`cleanup.py --work P` 默认为预演，实际清理会移除页图、当前源稿、草稿和复核材料，之后不能继续正常编辑项目。保留可复现记录时不要执行清理。

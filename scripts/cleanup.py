@@ -25,7 +25,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hwlib  # noqa: E402
 
 INTERMEDIATE = ["pages", "transcripts", "draft", "checks"]
-LEGACY = ["00-inbox", "10-pages", "30-fragments", "40-source", "50-review", "60-final"]
 
 
 def sha256_file(path: Path) -> str:
@@ -135,13 +134,10 @@ def main() -> None:
     print("keep: " + ", ".join(kept))
     if args.include_input and "input" not in keep:
         print("warning: input/ (original scan copies) will be deleted with --apply")
-    legacy = [name for name in LEGACY if (work / name).exists()]
-    if legacy:
-        print("old numeric layout detected and left untouched: " + ", ".join(legacy))
     unknown_entries = sorted(
         item.name
         for item in work.iterdir()
-        if item.name not in set(INTERMEDIATE) | {"input", "final", "project.json"} | set(LEGACY)
+        if item.name not in set(INTERMEDIATE) | {"input", "final", "project.json", "history", "incoming", "metrics", "rule"}
     )
     if unknown_entries:
         print("not touched: " + ", ".join(unknown_entries))

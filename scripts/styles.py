@@ -1,196 +1,157 @@
-"""Render semantic Markdown. Only explicit annotations affect the output."""
+"""V3 module layout and inline text/TeX ink rendering."""
 import re
 
 import hwlib
-from math_tables import grid
-from rulebook import PRESETS, ancestors, catalog, profile, resolve_label  # v1 callers also use PRESETS and profile
 
 INK = dict(red="C00000", blue="1F6FEB", green="2E7D32", orange="E65100", purple="6A1B9A", gray="6B6B6B")
-BLOCK = re.compile(r"<!-- wtm:([a-z][a-z0-9_-]*)(?: (.*?))? -->")
-END = re.compile(r"<!-- /wtm:([a-z][a-z0-9_-]*) -->")
-PAINT = re.compile(r"<!-- ink:(\w+) -->(.+?)<!-- /ink -->")
-FORMULA = re.compile(r"(\$\$.+?\$\$|\$[^$\n]+\$)")
+TOKEN = re.compile(r"\\.|\$+|【【(?:([a-z]+)[:：])?|】】")
+RAW = re.compile(r"<!--|<\s*/?(?:span|table|br|font|script|iframe|img|style)\b|!\[.*?\]\(|\\wtmInk\b", re.I)
 
 
-def partial_color_pattern():
-    # Bounded brace nesting covers fractions, powers and subscripts on one line.
-    atom = r"(?:\\[^\n]|[^\\{}$\n])"
-    group = atom
-    for _ in range(8):
-        group = atom[:-1] + r"|\{" + group + r"*\})"
-    return re.compile(r"\\wtmInk\{([a-z]+)\}\{(" + group + r"+)\}")
+def resolve_label(module, source):
+    setting = module["label"]
+    mode = setting["mode"]
+    if source == "" or mode == "hidden":
+        return ""
+    if mode == "fixed" or (mode == "default" and source is None):
+        return setting["value"]
+    return source or ""
 
 
-PART = partial_color_pattern()
+def wrap(module, label, body):
+    mode = module["layout"]
+    if mode == "template":
+        template = module["template"]
+        if not label and "{{label}}" in template:
+            return body
+        return re.sub(r"{{(label|body)}}", lambda m: label if m[1] == "label" else body, template).strip()
+    if label:
+        if mode == "heading":
+            label = "#### " + label
+        elif mode != "plain":
+            label = "**" + label + "**"
+        body = label + "\n\n" + body
+    if mode in ("quote", "alert"):
+        prefix = "> [!NOTE]\n" if mode == "alert" else ""
+        body = prefix + "\n".join("> " + line if line else ">" for line in body.split("\n"))
+    return body
 
 
-def checked_profile(data):
-    rule = profile(data)
-    for key, item in catalog(rule).items():
-        try:
-            render(item["example"].replace("\r\n", "\n"), rule)
-        except ValueError as exc:
-            raise ValueError(f"{key} 示例有误，{exc}") from exc
-    return rule
+def check_tex(tex):
+    if not tex.strip():
+        raise ValueError("公式内容不能为空")
+    if re.search(r"\n(?:eq|abla|eg|ot|ewcommand|orm|atural)\b", tex):
+        raise ValueError("疑似 LaTeX 被解析为换行，请双写反斜线")
+    braces = 0
+    for token in re.findall(r"\\.|[{}]", tex):
+        braces += (token == "{") - (token == "}")
+        if braces < 0:
+            break
+    if braces:
+        raise ValueError("公式花括号不匹配")
 
 
-def formatters(style, warnings):
-    cfg, templates = style["options"], style["templates"]
-    modules, enabled = catalog(style), set(style["enabled"])
-
-    def warn(msg):
-        if msg not in warnings:
-            warnings.append(msg)
-
-    def color_mode():
-        if cfg["color"] == "markers":
-            return "markers"
-        if cfg["color"] == "none":
-            return "none"
-        if cfg["color"] == "block":
-            if cfg["reader"] == "basic":
-                warn("默认着色保留原笔色，通用阅读器可能无法显示 span 内的公式")
-            return "block"
-        if cfg["reader"] == "basic":
-            warn("通用模式不着色，笔迹颜色保留在源稿中")
-            return "none"
-        if cfg["color"] == "full" and cfg["reader"] != "enhanced":
-            warn("公式单独着色需要增强阅读器，已改用整段同色")
-            return "block"
-        return cfg["color"]
-
-    def colored_math(color, value):
-        if color not in INK:
-            raise ValueError("未知公式颜色 " + color)
-        # Standalone math and explicit subexpressions have no inline parent.
-        mode = color_mode()
-        if mode == "markers":
-            return f"【{color}:{value}】"
-        if mode in ("block", "full"):
-            return r"\textcolor{#" + INK[color] + "}{" + value + "}"
+def paint(value, color, mode, math):
+    if not color or mode == "none" or not value.strip():
         return value
+    if mode == "markers":
+        return "【【" + color + ":" + value + "】】"
+    if math:
+        raw = value.strip()
+        return value.replace(raw, r"\textcolor{#" + INK[color] + "}{" + raw + "}", 1)
+    return re.sub(r"[^\n]+", lambda m: f'<span style="color:#{INK[color]}">{m[0]}</span>'
+                  if m[0].strip() else m[0], value)
 
-    def paint(match):
-        color, raw = match.groups()
-        if color not in INK or "<!--" in raw or "\x60" in raw:
-            raise ValueError("颜色需使用六色名称，范围内限文字和完整公式")
-        mode = color_mode()
-        if mode == "none":
-            return raw
-        if mode == "markers":
-            return f"【{color}:{raw}】"
-        if mode == "block":
-            if "$" in FORMULA.sub("", raw):
-                raise ValueError("着色范围须包含完整公式")
-            # Keep inline math and punctuation in a single inheritable color run.
-            # Display equations must retain their own Markdown delimiters.
-            chunks = re.split(r"(\$\$.+?\$\$)", raw)
-            return "".join(
-                "$$" + colored_math(color, part[2:-2]) + "$$" if i % 2 else
-                f'<span style="color:#{INK[color]}">{part}</span>' if part.strip() else part
-                for i, part in enumerate(chunks)
-            )
-        result = []
-        for i, part in enumerate(FORMULA.split(raw)):
-            if i % 2:
-                d = "$$" if part.startswith("$$") else "$"
-                part = d + colored_math(color, part[len(d):-len(d)]) + d
-            elif "$" in part:
-                raise ValueError("着色范围须包含完整公式")
-            elif part.strip():
-                part = f'<span style="color:#{INK[color]}">{part}</span>'
-            result.append(part)
-        return "".join(result)
 
-    def inks(raw, visible, n, display):
-        # Work in original offsets, leaving even literal syntax in code intact.
-        matches = list(PAINT.finditer(visible)) + list(PART.finditer(visible))
-        if any(token in PART.sub("", PAINT.sub("", visible)) for token in
-               ("<!-- ink:", "<!-- /ink", r"\wtmInk")):
-            raise ValueError(f"第 {n} 行颜色标记不完整或花括号过深")
-        right = len(raw)
-        for match in sorted(matches, key=lambda m: -m.start()):
-            if match.end() > right or raw[match.start():match.end()] != match[0]:
-                raise ValueError(f"第 {n} 行颜色范围不能重叠或包含代码")
-            inside = display ^ (len(re.findall(r"(?<!\\)\${1,2}", visible[:match.start()])) % 2 == 1)
-            if match.re is PART:
-                if r"\wtmInk" in match[2]:
-                    raise ValueError(f"第 {n} 行不支持嵌套着色")
-                if not inside:
-                    raise ValueError(f"第 {n} 行局部颜色只能用于公式内部")
-                value = colored_math(*match.groups())
+def join_inline(parts):
+    """A5: adjacent inline math fragments can touch across a local ink marker."""
+    output = []
+    previous_math = False
+    for plain, value in parts:
+        if not value:
+            continue
+        if (previous_math and not plain and value.startswith("$") and not value.startswith("$$")):
+            # A space in TeX is invisible but terminates a preceding control word.
+            output[-1] = output[-1][:-1] + " " + value[1:]
+        else:
+            output.append(value)
+        previous_math = not plain and value.endswith("$") and not value.endswith("$$")
+    return "".join(output)
+
+
+def render(value, ink, mode, *, math=False):
+    """Tokenize once so a color can enclose a formula or sit wholly inside one."""
+    visible = value if math else hwlib.mask_code(value, preserve_offsets=True)
+    if RAW.search(visible):
+        raise ValueError("勿嵌入 HTML、旧注释或图片路径")
+    tokens = iter(TOKEN.finditer(visible))
+
+    def section(start, closing, color, formula, local=False):
+        parts = []
+        resets = set()
+        pos = start
+        # Keep TeX arguments intact when a nested \textcolor overrides the
+        # inherited color, e.g. \frac{【【red:x】】}{y}.
+        def finish(end):
+            raw = value[start:end]
+            if closing and not raw.strip():
+                raise ValueError("公式或局部笔色不能为空")
+            if formula:
+                check_tex(raw)
+            if closing == "$" and "\n" in raw:
+                raise ValueError("多行公式使用 $$...$$")
+            whole = formula and color and not resets
+            if formula and color and resets and mode == "default":
+                # A reset inside a TeX group must not break \frac, scripts or braces.
+                # Simple sibling terms can inherit the reader's unstyled foreground.
+                depth = 0
+                for index, (plain, part) in enumerate(parts):
+                    if plain:
+                        for brace in re.findall(r"\\.|[{}]", part):
+                            depth += (brace == "{") - (brace == "}")
+                    if index in resets and (depth or (index and re.search(r"[_^]$", parts[index-1][1]))):
+                        whole = True
+                        break
+            rendered = []
+            for i, (plain, part) in enumerate(parts):
+                if i in resets and whole and mode == "default":
+                    part = r"\textcolor{#000000}{" + part + "}"
+                elif plain:
+                    part = paint(part, None if whole else color, mode, formula)
+                rendered.append((plain, part))
+            result = join_inline(rendered)
+            return paint(result, color, mode, True) if whole else result
+
+        for token in tokens:
+            symbol = token[0]
+            if symbol.startswith("\\"):
+                continue
+            end = token.start()
+            parts.append((True, value[pos:end]))
+            pos = token.end()
+            if symbol == closing:
+                return finish(end), pos
+            if symbol.startswith("$"):
+                if formula or len(symbol) > 2:
+                    raise ValueError("公式定界符不匹配，局部笔色不能跨出公式")
+                inner, pos = section(pos, symbol, color, True, local)
+                parts.append((False, symbol + inner + symbol))
+            elif symbol.startswith("【【"):
+                name = token[1]
+                if local:
+                    raise ValueError("局部笔色不可嵌套")
+                if name not in (*INK, "default"):
+                    raise ValueError("局部笔色需使用【【red:内容】】等已知颜色")
+                inner, pos = section(pos, "】】", None if name == "default" else name, formula, True)
+                if name == "default":
+                    resets.add(len(parts))
+                parts.append((False, value[end:pos] if mode == "markers" else inner))
             else:
-                if inside:
-                    raise ValueError(f"第 {n} 行不要在公式内部添加 HTML 颜色注释")
-                value = paint(match)
-            raw = raw[:match.start()] + value + raw[match.end():]
-            right = match.start()
-        return raw
+                raise ValueError("局部笔色右括号多余或跨出公式")
+        if closing:
+            raise ValueError("未闭合的公式或局部笔色，缺少 " + closing)
+        parts.append((True, value[pos:]))
+        return finish(len(value)), len(value)
 
-    def wrap(key, label, content):
-        if key == "table":
-            table = grid(content, cfg["table"], cfg["reader"], warn)
-            return (label + "\n\n" if label else "") + table
-        if key not in enabled:
-            warn(f"{key} 未启用，标签与正文按原顺序保留")
-            mode = "plain"
-        else:
-            parent = next(k for k in ancestors(modules, key) if cfg[k] != "inherit")
-            mode = cfg[parent]
-            if mode == "template" and not label and key in style.get("labels", {}):
-                # A suppressed label must not leave a bare heading or separator.
-                return content
-            if mode == "template":
-                return re.sub(r"{{(label|body)}}", lambda m: label if m[1] == "label" else content,
-                              templates[parent]).strip()
-        if mode == "alert" and cfg["reader"] != "enhanced":
-            mode = "quote"
-            warn("当前模式将提示框改为普通引用")
-        if mode in ("quote", "alert") and any(s in content for s in ("$$", "| ---", "> [!", "<table", "```mermaid")):
-            mode = "bold"
-            warn("含块公式、表格或嵌套提示的引用改用粗体标签")
-        head = {"plain": label, "heading": "#" * cfg["level"] + " " + label}.get(mode, "**" + label + "**")
-        block = (head + "\n\n" if label else "") + content
-        if mode in ("quote", "alert"):
-            prefix = "> [!NOTE]\n" if mode == "alert" else ""
-            return prefix + "\n".join("> " + line if line else ">" for line in block.splitlines())
-        return block.rstrip()
-
-    return wrap, inks, colored_math, warn
-
-
-def render(source, style):
-    warnings = []
-    modules = catalog(style)
-    wrap, inks, _, _ = formatters(style, warnings)
-    stack = [("", "", [])]
-    visible = hwlib.mask_code(source, preserve_offsets=True)
-    display = False
-    for n, (raw, line) in enumerate(zip(source.split("\n"), visible.split("\n")), 1):
-        start, end = BLOCK.fullmatch(line), END.fullmatch(line)
-        if start:
-            key = start[1]
-            if key != "table" and key not in modules:
-                raise ValueError(f"第 {n} 行未定义模块 {key}")
-            if stack[-1][0] == "table" or line != raw or "<!--" in (start[2] or "") or "-->" in (start[2] or ""):
-                raise ValueError(f"第 {n} 行表格内不能再嵌套模块，标签仅用原稿文字")
-            stack.append((key, resolve_label(style, key, start[2] or ""), []))
-        elif end:
-            if stack[-1][0] != end[1]:
-                raise ValueError(f"第 {n} 行闭合不匹配 {end[1]}")
-            key, label, lines = stack.pop()
-            text = "\n".join(lines)
-            # Stripping spaces here destroys blank fields such as the first header.
-            content = text.strip("\n") if key == "table" else text.strip()
-            stack[-1][2].append(wrap(key, label, content))
-        else:
-            if "<!-- wtm:" in line or "<!-- /wtm:" in line:
-                raise ValueError(f"第 {n} 行模块标记须单独成行")
-            if any(token in line for token in ("<!-- ink:", "<!-- /ink", r"\wtmInk")):
-                raw = inks(raw, line, n, display)
-            if len(re.findall(r"(?<!\\)\$\$", line)) % 2:
-                display = not display
-            stack[-1][2].append(raw)
-    if len(stack) > 1:
-        raise ValueError("未闭合模块 " + stack[-1][0])
-    return "\n".join(stack[0][2]), warnings
+    result, _ = section(0, None, None if mode == "markers" else ink, math)
+    return paint(result, ink, mode, math) if mode == "markers" else result

@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "id": "daily",
+  "name": "日常",
+  "color": "default",
+  "modules": [
+    "text",
+    "date",
+    "supplement"
+  ],
+  "overrides": {
+    "supplement": {
+      "cue": "天气、心情、地点、人员等附记，沿用原标签。",
+      "examples": [{"supplement": "晴", "label": "天气"}, {"supplement": "轻松", "label": "心情"}],
+      "label": {
+        "mode": "source",
+        "value": ""
+      }
+    }
+  }
+}

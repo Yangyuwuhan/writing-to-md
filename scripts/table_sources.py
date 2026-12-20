@@ -29,29 +29,44 @@ def validate_html(text):
     return text
 
 
-def pipe_rows(source):
-    rows = []
-    for i, line in enumerate(source.splitlines()):
-        line = line.strip()
-        if not line:
-            raise ValueError("管道表中不能有空行")
+def pipe_table(source, render):
+    """Validate source cells and substitute only their non-padding text."""
+    lines = source.split("\n")
+    if len(lines) < 2:
+        raise ValueError("管道表需包含表头和分隔行")
+    output = []
+    for i, line in enumerate(lines):
         visible = hwlib.mask_code(line, preserve_offsets=True)
-        visible = re.sub(r"(?<!\\)\$[^$\n]+?\$", lambda m: "x"*len(m[0]), visible)
-        bars = [m.start() for m in re.finditer(r"(?<!\\)\|", visible)]
-        if not bars:
+        visible = re.sub(r"\\.", "xx", visible)
+        visible = re.sub(r"\$[^$\n]+?\$", lambda m: "x"*len(m[0]), visible)
+        bars = [m.start() for m in re.finditer(r"\|", visible)]
+        if not bars or not line.strip():
             raise ValueError("每行用 | 分格，或提交 flowchart、array、HTML 表格及裁图坐标")
+        cuts = [-1, *bars, len(line)]
+        cells = [(a+1,b) for a,b in zip(cuts,cuts[1:])]
+        if not line[:bars[0]].strip():
+            cells = cells[1:]
+        if not line[bars[-1]+1:].strip():
+            cells = cells[:-1]
         if i == 0:
-            framed = bars[0] == 0 and bars[-1] == len(line)-1
-        start = 1 if framed and bars[0] == 0 else 0
-        end = len(line)-1 if framed and bars[-1] == len(line)-1 else len(line)
-        cuts = [start-1, *(n for n in bars if start <= n < end), end]
-        row = [line[a+1:b].strip() for a,b in zip(cuts,cuts[1:])]
-        if rows and len(row) != len(rows[0]):
+            width = len(cells)
+        if not width or len(cells) != width:
             raise ValueError(f"第 {i+1} 行与首行列数不符，缺失格请保留分隔符")
-        if i == 1 and all(re.fullmatch(r":?-{3,}:?", c) for c in row):
-            continue
-        rows.append(row)
-    return rows
+        if i == 1:
+            if not all(re.fullmatch(r":?-{3,}:?", line[a:b].strip()) for a,b in cells):
+                raise ValueError("管道表第二行须为完整分隔行，每列至少三个短横")
+        else:
+            parts = []
+            start = 0
+            for a,b in cells:
+                cell = line[a:b].strip()
+                if cell:
+                    offset = line.index(cell, a, b)
+                    parts.extend((line[start:offset], render(cell)))
+                    start = offset + len(cell)
+            line = "".join(parts) + line[start:]
+        output.append(line)
+    return "\n".join(output)
 
 
 def array_source(text):

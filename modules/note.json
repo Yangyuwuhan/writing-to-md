@@ -1,0 +1,17 @@
+{
+  "id": "note",
+  "name": "注意",
+  "type": "content",
+  "cue": "特别提醒或易错点。",
+  "label": {
+    "mode": "default",
+    "value": "注意"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "note": "分母不能为零。"
+    }
+  ]
+}

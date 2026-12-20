@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "日常",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/block"
+  },
+  "$defs": {
+    "block": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "description": "普通段落或没有匹配模块的内容，直接写字符串。",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "text": {
+                "const": ""
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "日记或记录中的日期。",
+          "required": [
+            "date"
+          ],
+          "properties": {
+            "date": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "天气、心情、地点、人员等附记，沿用原标签。",
+          "required": [
+            "supplement"
+          ],
+          "properties": {
+            "supplement": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 sys.dont_write_bytecode = True
 
 import hwlib
-from assemble import collect_questions, questions_text
+from project import questions_text
 from bundle import entry_text, figure_file, page_bodies, replace_ranges, sha256_file, visible_markdown
 from finalize import review_text, run_mdcheck
 
@@ -88,7 +88,14 @@ def load_bundle(path: Path, scratch: Path) -> Bundle:
     question_count = manifest.get("open_questions")
     if type(question_count) is not int or question_count < 0:
         hwlib.fail(f"{path}: invalid open_questions")
-    for key in ("original_inputs", "fragments"):
+    records = manifest.get("questions")
+    if (manifest.get("protocol") != 3 or not isinstance(records, list) or len(records) != question_count
+            or not isinstance(manifest.get("visual_review"), dict)
+            or any(not isinstance(q, dict) or type(q.get("page")) is not int
+                   or not 1 <= q["page"] <= manifest["pages"] or not isinstance(q.get("text"), str)
+                   or not isinstance(q.get("path"), str) for q in records)):
+        hwlib.fail(f"{path}: invalid V3 review records")
+    for key in ("original_inputs", "fragments", "warnings"):
         records = manifest.get(key, [])
         if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):
             hwlib.fail(f"{path}: invalid {key}")
@@ -220,6 +227,7 @@ def compose(
 ) -> None:
     output.mkdir()
     bodies, fragments, questions = [], [], []
+    checked, required, warnings, modes = [], [], [], set()
     inputs = {}
     figures: dict[str, Path] = {}
     for index, (source, numbers) in enumerate(selection, 1):
@@ -245,7 +253,15 @@ def compose(
             else:
                 inputs.update(known_inputs)
             fragments.append({"page": page, "confidence": confidence, "origin": origin})
-            questions.extend(collect_questions({"page": page, "confidence": confidence, "body": body}))
+            questions.extend(dict(q, page=page) for q in source.manifest["questions"] if q["page"] == old_page)
+            warnings.extend(dict(w, page=page) for w in source.manifest["warnings"]
+                            if w.get("page") == old_page and not w.get("code"))
+            visual = source.manifest["visual_review"]
+            modes.add(visual["mode"])
+            if old_page in visual["checked"]:
+                checked.append(page)
+            if old_page in visual["required"]:
+                required.append(page)
 
     note = output / "note.md"
     text = "\n\n".join(bodies) + "\n"
@@ -256,6 +272,11 @@ def compose(
     stamp = datetime.now().astimezone().isoformat(timespec="seconds")
     manifest = {
         "title": title, "generated_at": stamp, "source_note": "note.md", "pages": len(bodies),
+        "protocol": 3, "questions": questions, "warnings": warnings + report["warnings"],
+        "review_mode": next(iter(modes)) if len(modes) == 1 else "mixed",
+        "visual_review": dict(checked=checked, unreviewed=[p for p in range(1, len(bodies)+1) if p not in checked],
+                              mode=next(iter(modes)) if len(modes) == 1 else "mixed",
+                              required=required, pending=sorted(set(required) - set(checked))),
         "fragments": fragments, "open_questions": len(questions), "original_inputs": list(inputs.values()),
         "released": True, "released_at": stamp, "md_sha256": sha256_file(note), "deliverable": "markdown",
     }

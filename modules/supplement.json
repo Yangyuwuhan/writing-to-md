@@ -1,0 +1,17 @@
+{
+  "id": "supplement",
+  "name": "补充",
+  "type": "content",
+  "cue": "原稿追加的内容。",
+  "label": {
+    "mode": "default",
+    "value": "补充"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "supplement": "周五之前交。"
+    }
+  ]
+}

@@ -19,20 +19,21 @@ def check_repackaging(root: Path, scans: Path) -> None:
     sources = []
     for number, color in enumerate(("black", "red"), 1):
         project = ingest(root, scans, f"源笔记{number}")
-        write_fragment(project, 1, f"正文 {number}[^a]。\n\n![图](figures/shared.png)")
-        write_fragment(project, 2, f"[^a]: 注释 {number}[^b]。\n    续行\n\n[^b]: 补充\n\n<!-- 存疑: 检查数字 -->")
-        Image.new("RGB", (10, 10), color).save(project / "draft" / "figures" / "shared.png")
+        Image.new("RGB", (900, 1200), color).save(project / "pages/page-001.png")
+        write_fragment(project, 1, [f"正文 {number}[^a]。", {"image":[10,20,800,900]}])
+        write_fragment(project, 2, {"text": f"[^a]: 注释 {number}[^b]。\n    续行\n\n[^b]: 补充",
+                                    "doubt":"检查数字"})
         assemble_and_check(project)
         run("finalize.py", "--work", str(project))
         sources.append(project / "final")
 
     check((sources[0] / "README.md").is_file(), "release entry missing")
-    (sources[0] / "README.md").unlink()  # Legacy bundle fixture.
+    crop = next((sources[0]/"figures").glob("*.png")).name
     library = root / "library"
     first, = package("archive", sources[0], into=library)
     second, = package("archive", sources[0], into=library)
     check(second.name == first.name + " (1)", "archive collision was not resolved")
-    check(not (sources[0] / "README.md").exists(), "archiving modified the legacy bundle")
+    check((sources[0] / "README.md").exists(), "archiving modified the bundle")
     check(first.joinpath("note.md").read_bytes() == sources[0].joinpath("note.md").read_bytes(),
           "archiving changed the transcript")
     moved = first.rename(root / "moved")
@@ -42,16 +43,17 @@ def check_repackaging(root: Path, scans: Path) -> None:
           "split lost a cross-page or nested footnote definition")
     check("检查数字" not in part.joinpath("review.md").read_text(encoding="utf-8"),
           "split carried an unrelated review item")
-    check("**p1** doubt" in reordered.joinpath("review.md").read_text(encoding="utf-8"),
+    check("**p1** · `blocks[0]`" in reordered.joinpath("review.md").read_text(encoding="utf-8"),
           "split did not remap review page numbers")
-    check(part.joinpath("figures/shared.png").is_file(), "image failed after moving source bundle")
+    check(part.joinpath(f"figures/{crop}").is_file(), "image failed after moving source bundle")
 
     merged, = package("merge", part, sources[1], "--title", "合并", into=library)
     body = merged.joinpath("note.md").read_text(encoding="utf-8")
     check("正文 1[^source-1-a]" in body and "正文 2[^source-2-a]" in body, "footnote names collided")
-    check(merged.joinpath("figures/source-1/shared.png").read_bytes()
-          != merged.joinpath("figures/source-2/shared.png").read_bytes(), "same-name images were overwritten")
+    check(merged.joinpath(f"figures/source-1/{crop}").read_bytes()
+          != merged.joinpath(f"figures/source-2/{crop}").read_bytes(), "same-name images were overwritten")
     meta = json.loads(merged.joinpath("manifest.json").read_text(encoding="utf-8"))
+    check([q["page"] for q in meta["questions"]] == [3], "merged doubt page")
     check([record["origin"]["page"] for record in meta["fragments"]] == [1, 1, 2], "original pages were lost")
     check(meta["fragments"][0]["origin"]["md_sha256"]
           == json.loads(moved.joinpath("manifest.json").read_text(encoding="utf-8"))["md_sha256"],
@@ -64,13 +66,13 @@ def check_repackaging(root: Path, scans: Path) -> None:
         run("package.py", "split", str(moved), "--part", "1", "有效段", "--part", pages,
             "无效段", "--into", str(library), expect=2)
     check(set(library.iterdir()) == entries, "failed split left partial output")
-    check(moved.joinpath("figures/shared.png").is_file(), "failed split modified source")
+    check(moved.joinpath(f"figures/{crop}").is_file(), "failed split modified source")
     broken = root / "broken"
     shutil.copytree(moved, broken)
-    broken.joinpath("figures/shared.png").unlink()
+    broken.joinpath(f"figures/{crop}").unlink()
     run("package.py", "archive", str(broken), "--into", str(library), expect=2)
     check(set(library.iterdir()) == entries, "missing figure left a partial archive")
-    shutil.copy2(moved / "figures/shared.png", broken / "figures/shared.png")
+    shutil.copy2(moved / f"figures/{crop}", broken / f"figures/{crop}")
     changed = broken / "note.md"
     changed.write_text(changed.read_text(encoding="utf-8").replace("[^b]: 补充", "无定义"),
                        encoding="utf-8", newline="\n")

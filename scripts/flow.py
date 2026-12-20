@@ -5,20 +5,21 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import subprocess
+import time
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
 
 import hwlib
-import styles
+import rulebook
+import project
+import metrics
+import assemble
 import document
-from assemble import FRAGMENT_RE, check_format, fragment_paths, page_format
-
-PAGE_COMMENT = re.compile(r"<!--\s*page\s*:")
+import visual_review
+from revisions import Journal, encoded, now
 
 
 def run_step(script: str, *args: str) -> str:
@@ -36,43 +37,14 @@ def run_step(script: str, *args: str) -> str:
     return result.stdout
 
 
-def read_json(path: Path):
-    def invalid_constant(value: str):
-        raise ValueError(f"{path}: invalid JSON constant {value}")
-
-    return json.loads(path.read_text(encoding="utf-8"), parse_constant=invalid_constant)
-
-
-def load_style(path: Path, *, required: bool = False) -> dict:
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
-        if required:
-            raise
-        return styles.profile({})
-    try:
-        return styles.checked_profile(json.loads(text))
-    except ValueError as exc:
-        raise ValueError(f"{path}: {exc}") from exc
-
-
-def project_pages(work: Path) -> list[dict]:
-    marker = work / hwlib.PROJECT_MARKER
-    if not isinstance(read_json(marker), dict):
-        raise ValueError(f"{marker}: expected a JSON object")
-    path = work / hwlib.DIRS["pages"] / "pages.json"
-    data = read_json(path)
-    pages = data.get("pages") if isinstance(data, dict) else None
-    if not isinstance(pages, list) or not pages:
-        raise ValueError(f"{path}: expected a nonempty pages list")
-    for number, item in enumerate(pages, 1):
-        if not isinstance(item, dict) or type(item.get("page")) is not int or item["page"] != number:
-            raise ValueError(f"{path}: expected page {number} at position {number}")
-    return pages
+def project_pages(work):
+    return project.page_index(work)["pages"]
 
 
 def start(args: argparse.Namespace) -> dict:
-    style = load_style(args.style.expanduser(), required=True) if args.style else styles.profile({})
+    started = now()
+    profile = rulebook.load_rule(args.rule, args.library)
+    artifacts = rulebook.artifacts(profile)
     work = args.work.expanduser().resolve() if args.work else None
     if work is not None and work.exists() and (not work.is_dir() or any(work.iterdir())):
         raise ValueError(f"--work must be new or empty: {work}")
@@ -83,14 +55,9 @@ def start(args: argparse.Namespace) -> dict:
     options = ["--work", str(work)] if work is not None else []
     result = json.loads(run_step("ingest.py", "--input", str(args.input), *options))
     work = Path(result["project"])
-    hwlib.write_json(work / "style.json", style)
-    marker = work / hwlib.PROJECT_MARKER
-    hwlib.write_json(marker, dict(read_json(marker), transcript_format=args.format))
-    result["format"] = args.format
-    if args.format == "json":
-        from page_schema import guide
-        result["schema"] = guide(style)
-    result["rule"] = style["name"]
+    project.freeze(work, profile, artifacts, args.review_mode, started)
+    result.update(format="json", review_mode=args.review_mode, output=str(work / "incoming"),
+                  rule=dict(id=profile["id"], name=profile["name"], document=str(work / "rule/RULE.md")))
     result["page_list"] = [
         dict(item, image=str(work / hwlib.DIRS["pages"] / f"page-{item['page']:03d}.png"))
         for item in project_pages(work)
@@ -114,220 +81,208 @@ def check_confidence(value) -> None:
         raise ValueError("confidence must be a number between 0 and 1")
 
 
-def page_body(source: str, page: int, *, add_anchor: bool = False) -> str:
-    first, _, body = source.partition("\n")
-    marker = hwlib.PAGE_RE.fullmatch(first.strip())
-    if marker:
-        if int(marker[1]) != page:
-            raise ValueError(f"first line must be <!-- page:{page} -->, found page {marker[1]}")
-    elif add_anchor:
-        body = source
-    else:
-        raise ValueError(f"first line must be <!-- page:{page} -->")
-    if PAGE_COMMENT.search(hwlib.mask_code(body)):
-        raise ValueError("page anchor must be valid and appear only once, on the first line")
-    return body.strip("\n") if add_anchor else body.strip()
-
-
-def save_page(path: Path, source: str, meta: dict, *, force: bool) -> None:
-    sidecar = path.with_suffix(".json")
-    lock = path.with_suffix(".lock")
-    with lock.open("x", encoding="utf-8"):
-        pass
-    try:
-        existing = [item for item in (path, sidecar) if item.exists() or item.is_symlink()]
-        if existing and not force:
-            raise ValueError(f"{existing[0]} already exists; use --force to replace the page")
-        with TemporaryDirectory(prefix=f".{path.stem}-", dir=path.parent) as directory:
-            temp = Path(directory)
-            new_md = temp / path.name
-            new_json = temp / sidecar.name
-            new_md.write_text(source, encoding="utf-8", newline="\n")
-            new_json.write_text(json.dumps(meta) + "\n", encoding="utf-8", newline="\n")
-            backup = temp / "prior.md"
-            if path in existing:
-                shutil.copy2(path, backup, follow_symlinks=False)
-            new_md.replace(path)
-            try:
-                new_json.replace(sidecar)
-            except OSError:
-                if path in existing:
-                    backup.replace(path)
-                else:
-                    path.unlink()
-                raise
-    finally:
-        lock.unlink()
-
-
 def log_page_warnings(page: int, warnings: list[str]) -> None:
     for warning in warnings:
         print(f"warning: page {page}: {warning}", file=sys.stderr)
 
 
+def prepare(journal, raw, style, *, confidence=None, figures=None, tables=None):
+    page, path = journal.page, journal.path
+    check_confidence(confidence)
+    source = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    meta = dict(page=page, confidence=confidence)
+    blocks = document.parse(source)
+    result = document.Page(blocks, style, page)
+    for key, expected, actual in (
+        ("image", figures, len(result.figure_boxes)),
+        ("table", tables, result.counts.get("table", 0)),
+    ):
+        if expected is not None and (expected < 0 or actual != expected):
+            raise ValueError(f"原稿申报 {key} {expected} 处，提交 {actual} 处。对照原图补齐或核正数量，勿将表格改成文字")
+    doc = dict(version=document.VERSION, **meta, blocks=blocks)
+    return {path.name: encoded(doc)}, result, dict(page=page, transcript=str(path),
+            counts=result.counts, open_questions=len(result.questions), figures=list(result.boxes), warnings=result.warnings)
+
+
+def submit(work, page, style, raw, *, force=False, restored_from=None, expected=None, **options):
+    journal = Journal(work, page)
+    with journal.writing(force) as before:
+        if expected is not None and before.get(journal.path.name) != expected:
+            raise ValueError("改框时源稿已变，请重新查看对照")
+        try:
+            files, result, response = prepare(journal, raw, style, **options)
+            result.materialize(work)
+        except (ValueError, OSError) as exc:
+            location = journal.reject(raw, exc)
+            raise ValueError(f"{exc} · 退回记录 {location}") from exc
+        version = journal.commit(before, files, raw, restored_from, reframe=expected is not None)
+    log_page_warnings(page, response["warnings"])
+    return dict(response, **version)
+
+
+def reframe(args, work, style, journal):
+    if not args.force:
+        raise ValueError("改框会生成新版本，确认后加 --force")
+    original = journal.path.read_bytes()
+    doc = document.validate_saved(document.parse(original.decode("utf-8-sig")), args.page, journal.path.name)
+    page = document.Page(doc["blocks"], style, args.page)
+    groups = list(page.crop_refs.values())
+    changed = {}
+    for option in args.box:
+        match = re.fullmatch(r"(\d+)=(\d+),(\d+),(\d+),(\d+)", option)
+        if not match or not 1 <= int(match[1]) <= len(groups) or int(match[1]) in changed:
+            raise ValueError(f"选框无效 {option}，用对照图编号=左,上,右,下，编号不重复")
+        index = int(match[1])
+        box = [int(v) for v in match.groups()[1:]]
+        changed[index] = dict(before=groups[index-1][0][:], after=box)
+        for ref in groups[index-1]:
+            ref[:] = box
+    if len({tuple(group[0]) for group in groups}) != len(groups):
+        raise ValueError("改框后两图坐标相同，请核对图号")
+    response = submit(work, args.page, style, encoded(doc["blocks"]), force=True,
+                      expected=original, confidence=doc["confidence"])
+    response["adjusted"] = changed
+    try:
+        response["comparison"] = visual_review.preview(work, [args.page], style)
+    except (ValueError, OSError) as exc:
+        response["review_error"] = str(exc)
+    return response
+
+
 def record_page(args: argparse.Namespace) -> dict:
     work = args.work.expanduser().resolve()
     page = args.page
+    if args.command == "history":
+        # cleanup removes the page index, but the journal remains readable.
+        project.settings(work)
+        journal = Journal(work, page)
+        if page < 1 or (not journal.root.is_dir() and page > len(project_pages(work))):
+            raise ValueError(f"unexpected page {page}")
+        return journal.describe()
     if not 1 <= page <= len(project_pages(work)):
         raise ValueError(f"unexpected page {page}")
-    check_confidence(args.confidence)
-    style = load_style(work / "style.json")
-    if args.file is None:
-        source = sys.stdin.buffer.read().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    style = project.snapshot(work)
+    if args.command == "reframe":
+        return reframe(args, work, style, Journal(work, page))
+    if args.command == "restore":
+        journal = Journal(work, page)
+        files, _ = journal.read(args.revision)
+        if journal.path.name not in files:
+            raise ValueError("归档缺少正文，无法恢复")
+        raw = files[journal.path.name]
+        doc = document.validate_saved(document.parse(raw.decode("utf-8-sig")), page, journal.path.name)
+        raw, confidence = encoded(doc["blocks"]), doc["confidence"]
+        return submit(work, page, style, raw, force=args.force,
+                      confidence=confidence, restored_from=args.revision)
+    raw = sys.stdin.buffer.read() if args.file is None else args.file.expanduser().read_bytes()
+    return submit(work, page, style, raw, force=args.force, figures=args.figures,
+                  tables=args.tables, confidence=args.confidence)
+
+
+def selected(spec, count):
+    pages = set()
+    for token in spec.split(","):
+        match = re.fullmatch(r"(\d+)(?:-(\d+))?", token.strip())
+        if not match or not 1 <= int(match[1]) <= int(match[2] or match[1]) <= count:
+            raise ValueError(f"页码范围无效 {token}，应为 1 至 {count} 间的页码，例如 1,3-5")
+        pages.update(range(int(match[1]), int(match[2] or match[1])+1))
+    return sorted(pages)
+
+
+def count_map(spec, pages):
+    output = {}
+    if spec is not None:
+        for pair in spec.split(","):
+            match = re.fullmatch(r"(\d+)=(\d+)", pair.strip())
+            if not match or int(match[1]) not in pages or int(match[1]) in output:
+                raise ValueError(f"图表计数无效 {pair}，用本批页号=数量，例如 1=2,3=1")
+            output[int(match[1])] = int(match[2])
+    return output
+
+
+def batch(args):
+    work = args.work.expanduser().resolve()
+    count = len(project_pages(work))
+    folder = args.dir.expanduser().resolve() if args.dir else work / "incoming"
+    if not folder.is_dir() or folder == work / "transcripts":
+        raise ValueError("batch 需要 JSON 项目和独立的页数组目录")
+    if args.pages is not None:
+        pages = selected(args.pages, count)
     else:
-        source = args.file.expanduser().read_text(encoding="utf-8-sig")
-    folder = work / hwlib.DIRS["transcripts"]
-    mode = page_format(work)
-    stem = f"page-{page:03d}"
-    path = folder / (stem + (".doc.json" if mode == "json" else ".md"))
-    for candidate in fragment_paths(folder):
-        match = FRAGMENT_RE.fullmatch(candidate.name)
-        if match and int(match[1]) == page and candidate != path:
-            raise ValueError(f"rename {candidate.name} to {path.name} before writing page {page}")
-    if mode != "json" and (args.figures is not None or args.tables is not None):
-        raise ValueError("图表计数只适用于 JSON 页")
-    if mode == "json":
-        blocks = document.parse(source)
-        result = document.Page(blocks, style, page)
-        for key, expected, actual in (
-            ("image", args.figures, len(result.figure_boxes)),
-            ("table", args.tables, result.counts.get("table", 0)),
-        ):
-            if expected is not None and (expected < 0 or actual != expected):
-                raise ValueError(f"原稿申报 {key} {expected} 处，提交 {actual} 处。对照原图补齐或核正数量，勿将表格改成文字")
-        doc = dict(version=document.VERSION, page=page, confidence=args.confidence, blocks=blocks)
-        lock = folder / (stem+".lock")
-        with lock.open("x"):
-            pass
+        pages = []
+        for path in folder.glob("page-*.json"):
+            match = re.fullmatch(r"page-(\d+)\.json", path.name)
+            if match:
+                number = int(match[1])
+                if not 1 <= number <= count or path.name != f"page-{number:03d}.json":
+                    raise ValueError(f"无效的提交文件名 {path.name}")
+                pages.append(number)
+        pages.sort()
+    if not pages:
+        raise ValueError("未找到 page-NNN.json 页数组")
+    figures, tables = count_map(args.figures, pages), count_map(args.tables, pages)
+    style = project.snapshot(work)
+    submitted, failed = [], []
+    for page in pages:
         try:
-            if (path.exists() or path.is_symlink()) and not args.force:
-                raise ValueError(f"{path} 已存在，替换时加 --force")
-            result.materialize(work)
-            hwlib.write_json(path, doc)
-        finally:
-            lock.unlink()
-        log_page_warnings(page, result.warnings)
-        review = []
-        if result.counts.get("mermaid"):
-            review.append("核对节点、分支文字和箭头方向，在支持 Mermaid 的阅读器复查。")
-        if result.counts.get("table"):
-            review.append('核对表内上下标与笔色。局部旁注留在原格，如 "正文【red:旁注】"。')
-        if result.boxes:
-            review.append("打开 draft/figures 下的裁图核对边缘、箭头和旁注。截断时扩大 image 框并重交。")
-        return dict(page=page, transcript=str(path), counts=result.counts, review=review,
-                    figures=list(result.boxes), warnings=result.warnings)
-    body = page_body(source, page, add_anchor=True)
-    _, warnings = styles.render(body.strip(), style)
-    marker = f"<!-- page:{page} -->\n"
-    meta = {"page": page, "confidence": args.confidence}
-    save_page(path, marker + ("\n" + body + "\n" if body.strip() else ""), meta, force=args.force)
-    log_page_warnings(page, warnings)
-    return dict(meta, project=str(work), transcript=str(path), metadata=str(path.with_suffix(".json")), warnings=warnings)
+            raw = (folder / f"page-{page:03d}.json").read_bytes()
+            item = submit(work, page, style, raw, force=args.force,
+                          figures=figures.get(page), tables=tables.get(page))
+            submitted.append({k: item[k] for k in ("page", "revision", "counts", "warnings", "open_questions")})
+        except (ValueError, OSError) as exc:
+            failed.append(dict(page=page, error=str(exc)))
+    response = dict(submitted=submitted, failed=failed, history=str(work / "history"))
+    return response
 
 
-def status(work: Path) -> dict:
-    expected = [item["page"] for item in project_pages(work)]
-    folder = work / hwlib.DIRS["transcripts"]
-    completed = []
-    issues = []
-    warnings = []
-    fragments = {}
-    invalid = set()
-    try:
-        style = load_style(work / "style.json")
-    except (OSError, ValueError) as exc:
-        issues.append({"code": "invalid-style", "message": str(exc)})
-        style = None
-    mode = page_format(work)
-    counts = {}
-    for path in fragment_paths(folder):
-        match = FRAGMENT_RE.fullmatch(path.name)
-        page = int(match[1]) if match else None
-        if page not in expected:
-            issues.append({"code": "unexpected-fragment", "page": page, "path": str(path)})
-        elif page in fragments:
-            invalid.add(page)
-            issues.append({"code": "duplicate-fragment", "page": page, "path": str(path)})
-        else:
-            fragments[page] = path
-    for page in expected:
-        image = work / hwlib.DIRS["pages"] / f"page-{page:03d}.png"
-        if not image.is_file():
-            invalid.add(page)
-            issues.append({"code": "missing-image", "page": page, "path": str(image)})
-        path = fragments.get(page)
-        if path is None:
-            path = folder / (f"page-{page:03d}" + (".doc.json" if mode == "json" else ".md"))
-            issues.append({"code": "missing-fragment", "page": page, "path": str(path)})
-            continue
-        try:
-            check_format(path, mode)
-            if mode == "json":
-                doc = document.read_page(path, page)
-                if style is not None:
-                    result = document.Page(doc["blocks"], style, page)
-                    counts[page] = result.counts
-                    warnings.extend(dict(page=page, message=w) for w in result.warnings)
-                    if page not in invalid:
-                        completed.append(page)
-                continue
-            body = page_body(path.read_text(encoding="utf-8-sig"), page)
-            if style is not None:
-                _, hints = styles.render(body, style)
-                warnings.extend(dict(page=page, message=hint) for hint in hints)
-            sidecar = path.with_suffix(".json")
-            if sidecar.exists() or sidecar.is_symlink():
-                meta = read_json(sidecar)
-                if not isinstance(meta, dict):
-                    raise ValueError(f"{sidecar.name}: expected a JSON object")
-                number = meta.get("page")
-                if number is not None and (type(number) is not int or number != page):
-                    raise ValueError(f"{sidecar.name}: expected page {page}")
-                check_confidence(meta.get("confidence"))
-        except (OSError, ValueError) as exc:
-            invalid.add(page)
-            issues.append({"code": "invalid-fragment", "page": page, "path": str(path), "message": str(exc)})
-        if page not in invalid and style is not None:
-            completed.append(page)
-    return {
-        "project": str(work),
-        "expected": expected,
-        "format": mode, "counts": counts,
-        "completed": completed,
-        "pending": [page for page in expected if page not in completed],
-        "issues": issues,
-        "warnings": warnings,
-        "ready": not issues,
-    }
-
-
-def finish(args: argparse.Namespace) -> dict:
+def review(args):
     work = args.work.expanduser().resolve()
     report = status(work)
-    if not report["ready"]:
-        for issue in report["issues"]:
-            print(json.dumps(issue, ensure_ascii=False), file=sys.stderr)
-        raise ValueError("project is incomplete or invalid; inspect flow.py status")
-    final = work / hwlib.DIRS["final"]
-    if final.exists() and not args.force:
-        raise ValueError(f"{final} already exists; use --force to replace it")
-    options = ["--work", str(work)]
-    if args.force:
-        options.append("--force")
-    assembly_options = ["--title", args.title] if args.title is not None else []
-    assembly = json.loads(run_step("assemble.py", *options, *assembly_options))
-    for warning in assembly["style_warnings"]:
-        print(f"warning: {warning}", file=sys.stderr)
+    spec = args.checked if args.checked is not None else args.pages
+    pages = selected(spec, len(report["expected"])) if spec is not None else report["completed"]
+    invalid = sorted(set(pages) - set(report["completed"]))
+    if not pages or invalid:
+        raise ValueError(f"请先提交有效页并查看 status，无法复核 {invalid or report['pending']}")
+    if args.checked:
+        return visual_review.confirm(work, pages)
+    return visual_review.preview(work, pages, project.snapshot(work))
+
+
+def status(work):
+    return project.inspect(work)[0]
+
+
+def auto_review(work, args, response):
+    mode = project.review_mode(work)
+    explicit = getattr(args, "review", False)
+    if mode == "quick" and not explicit:
+        return
+    try:
+        if explicit:
+            required = [s["page"] for s in response["submitted"]]
+        else:
+            required = status(work)["visual_review"]["pending"]
+        if required:
+            response["review"] = visual_review.preview(work, required, project.snapshot(work))
+    except (ValueError, OSError) as exc:
+        response["review_error"] = str(exc)
+
+
+def finish(args):
+    work = args.work.expanduser().resolve()
+    if (work / "final").exists() and not args.force:
+        raise ValueError("已有交付包。确认重建并备份后加 --force")
+    assembly = assemble.build(work, args.title, requested=args.review_mode)
+    options = ["--work", str(work)] + (["--force"] if args.force else [])
     release = run_step("finalize.py", *options)
-    check = read_json(work / hwlib.DIRS["checks"] / "mdcheck.json")
-    for warning in check["warnings"]:
-        print(f"warning: {warning['code']}: {warning['message']}", file=sys.stderr)
     for line in release.splitlines():
         if line.startswith("{"):
             result = json.loads(line)
             if "released" in result:
-                return dict(result, draft=assembly["draft"], style_warnings=assembly["style_warnings"],
-                            check_warnings=check["warnings"])
+                manifest = project.read(work / "final/manifest.json")
+                return dict(result, draft=assembly["draft"], warnings=manifest["warnings"],
+                            open_questions=manifest["open_questions"], review_mode=manifest["review_mode"],
+                            visual_review=manifest["visual_review"], metrics=str(work / "metrics/summary.json"))
     raise ValueError("finalize.py did not return release metadata")
 
 
@@ -339,8 +294,9 @@ def main() -> None:
     starting = commands.add_parser("start", help="run preflight and ingest scans")
     starting.add_argument("--input", type=Path, required=True)
     starting.add_argument("--work", type=Path)
-    starting.add_argument("--style", type=Path)
-    starting.add_argument("--format", choices=["json", "md"], default="json")
+    starting.add_argument("--rule", default="study")
+    starting.add_argument("--library", type=Path)
+    starting.add_argument("--review-mode", choices=project.MODES, default="quick")
     page = commands.add_parser("page", help="validate and write a page from a UTF-8 file or stdin")
     page.add_argument("--work", type=Path, required=True)
     page.add_argument("--page", type=int, required=True)
@@ -349,14 +305,45 @@ def main() -> None:
     page.add_argument("--tables", type=int, help="expected table blocks including flowcharts and table crops")
     page.add_argument("--confidence", type=float)
     page.add_argument("--force", action="store_true")
+    adjust = commands.add_parser("reframe", help="revise numbered crops on a JSON page and refresh the comparison")
+    adjust.add_argument("--work", type=Path, required=True)
+    adjust.add_argument("--page", type=int, required=True)
+    adjust.add_argument("--box", action="append", required=True, help="repeatable: index=left,top,right,bottom")
+    adjust.add_argument("--force", action="store_true")
+    for command in ("history", "restore"):
+        cmd = commands.add_parser(command, help="inspect page history" if command == "history"
+                                  else "restore a revision as a new submission")
+        cmd.add_argument("--work", type=Path, required=True)
+        cmd.add_argument("--page", type=int, required=True)
+        if command == "restore":
+            cmd.add_argument("--revision", type=int, required=True)
+            cmd.add_argument("--force", action="store_true")
+    many = commands.add_parser("batch", help="validate and archive page-NNN.json arrays independently")
+    many.add_argument("--work", type=Path, required=True)
+    many.add_argument("--dir", type=Path, help="defaults to <work>/incoming")
+    many.add_argument("--pages", help="subset to submit, e.g. 1,3-5")
+    many.add_argument("--figures", help="expected figure counts by page, e.g. 1=2,3=1")
+    many.add_argument("--tables", help="expected table counts by page, e.g. 2=1")
+    many.add_argument("--force", action="store_true")
+    many.add_argument("--review", action="store_true", help="generate offline comparison for submitted pages")
+    inspect = commands.add_parser("review", help="compare original images and drafts or record a visual review")
+    inspect.add_argument("--work", type=Path, required=True)
+    choices = inspect.add_mutually_exclusive_group()
+    choices.add_argument("--pages", help="subset to preview, e.g. 1,3-5")
+    choices.add_argument("--checked", help="pages actually compared with the original, e.g. 1,3-5")
     progress = commands.add_parser("status", help="report expected, completed and pending pages as JSON")
     progress.add_argument("--work", type=Path, required=True)
     finishing = commands.add_parser("finish", help="assemble and release after validation")
     finishing.add_argument("--work", type=Path, required=True)
     finishing.add_argument("--title")
     finishing.add_argument("--force", action="store_true")
+    finishing.add_argument("--review-mode", choices=project.MODES)
+    stats = commands.add_parser("metrics", help="recompute project metrics from local records")
+    stats.add_argument("--work", type=Path, required=True)
     args = parser.parse_args()
-
+    start_time = time.perf_counter()
+    work = args.work.expanduser().resolve() if args.work else None
+    success = False
     try:
         if args.command == "status":
             work = args.work.expanduser().resolve()
@@ -368,11 +355,24 @@ def main() -> None:
                     "issues": [{"code": "invalid-project", "message": str(exc)}], "warnings": [], "ready": False,
                 }, ensure_ascii=False))
                 raise SystemExit(2) from exc
+        elif args.command == "metrics":
+            result = metrics.summarize(work)
         else:
-            result = {"start": start, "page": record_page, "finish": finish}[args.command](args)
+            result = {"start": start, "page": record_page, "finish": finish,
+                      "batch": batch, "reframe": record_page, "history": record_page, "restore": record_page, "review": review}[args.command](args)
+            if args.command == "start":
+                work = Path(result["project"])
+            if args.command in ("batch", "restore", "page"):
+                auto_review(work, args, result)
+        success = not (result.get("failed") or result.get("review_error"))
     except (OSError, ValueError) as exc:
         hwlib.fail(str(exc))
+    finally:
+        if work and args.command not in ("metrics", "status", "history") and (success or args.command != "start"):
+            metrics.record(work, args.command, time.perf_counter() - start_time, success)
     print(json.dumps(result, ensure_ascii=False))
+    if result.get("failed") or result.get("review_error"):
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,7 +54,7 @@ def make_scans(root: Path) -> Path:
     return scans
 
 
-def ingest(project_root: Path, scans: Path, name: str) -> Path:
+def scan_import(project_root: Path, scans: Path, name: str) -> Path:
     result = run(
         "ingest.py",
         "--input", str(scans),
@@ -69,46 +68,27 @@ def ingest(project_root: Path, scans: Path, name: str) -> Path:
     return project
 
 
-def write_fragment(project: Path, page: int, body: str, confidence: float = 0.9) -> None:
-    (project / "transcripts").mkdir(exist_ok=True)
-    (project / "transcripts" / f"page-{page:03d}.md").write_text(
-        f"<!-- page:{page} -->\n\n{body.strip()}\n", encoding="utf-8"
-    )
-    (project / "transcripts" / f"page-{page:03d}.json").write_text(
-        json.dumps({"page": page, "confidence": confidence}) + "\n", encoding="utf-8"
-    )
+def ingest(project_root, scans, name):
+    work = project_root / name
+    run("flow.py", "start", "--input", scans, "--work", work)
+    return work
 
 
-def clean_fragments(project: Path) -> None:
-    write_fragment(
-        project,
-        1,
-        """## 课堂笔记
+def write_fragment(project, page, body, confidence=0.9):
+    target = project / "incoming" / f"page-{page:03d}.json"
+    target.write_text(json.dumps(body if isinstance(body, list) else [body]), encoding="utf-8")
+    run("flow.py", "page", "--page", str(page), "--work", project, "--file", target,
+        "--confidence", str(confidence))
 
-### 一、基本概念
 
-正文与 $a^2+b^2=c^2$。
-
-$$
-\\frac{1}{2}
-$$
-
-红色重点 <span style="color:#C00000">先看条件</span>。
-
-| 项目 | 说明 |
-|---|---|
-| A | 示例 |
-
-脚注[^1]
-
-[^1]: 说明文字。
-
-行内示例：`![](figures/not-a-real-file.png)`、`> [!TIP]`。
-""",
-    )
-    write_fragment(project, 2, "## 例 1\n\n![图 p2-1](figures/page-002-figure-1.png)")
-    (project / "draft" / "figures").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SKILL / "assets" / "selftest.png", project / "draft" / "figures" / "page-002-figure-1.png")
+def clean_fragments(project):
+    write_fragment(project, 1, [
+        {"heading":"课堂笔记"}, {"heading":"一、基本概念", "level":3},
+        "正文与 $a^2+b^2=c^2$。", "$$\n\\frac{1}{2}\n$$", "红色重点 【【red:先看条件】】。",
+        {"table":"| 项目 | 说明 |\n|---|---|\n| A | 示例 |"},
+        "脚注[^1]\n\n[^1]: 说明文字。",
+        "行内示例 " + chr(96) + "![](figures/not-a-real-file.png)" + chr(96)])
+    write_fragment(project, 2, [{"heading":"例 1"}, {"image":[50,50,900,900]}])
 
 
 def assemble_and_check(project: Path) -> None:

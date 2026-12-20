@@ -1,0 +1,17 @@
+{
+  "id": "heading",
+  "name": "标题",
+  "type": "heading",
+  "cue": "原稿明确的章节标题。",
+  "label": {
+    "mode": "source",
+    "value": ""
+  },
+  "layout": "heading",
+  "template": "",
+  "examples": [
+    {
+      "heading": "第一章 极限"
+    }
+  ]
+}

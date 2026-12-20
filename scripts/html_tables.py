@@ -8,6 +8,8 @@ PALETTE = {"C00000", "1F6FEB", "2E7D32", "E65100", "6A1B9A", "6B6B6B"}
 SPAN_RE = re.compile(r'<span\s+style="color:\s*#([0-9A-Fa-f]{6})\s*">')
 TABLE_BLOCK_RE = re.compile(r"^ {0,3}<table\b[^>]*>.*?</table\s*>[ \t]*$", re.I | re.M | re.S)
 PAGE_MARKER_RE = re.compile(r"^\s*<!--\s*page:\s*\d+\s*-->\s*$", re.M)
+
+
 CELLS = {"td", "th"}
 PARENTS = {
     "table": {None},

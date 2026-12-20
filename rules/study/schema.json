@@ -1,0 +1,653 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "学习",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/block"
+  },
+  "$defs": {
+    "block": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "description": "普通段落或没有匹配模块的内容，直接写字符串。",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "text": {
+                "const": ""
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "原稿明确的章节标题。",
+          "required": [
+            "heading"
+          ],
+          "properties": {
+            "heading": {
+              "type": "string",
+              "pattern": "\\S",
+              "not": {
+                "pattern": "[\\r\\n]"
+              }
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "level": {
+              "enum": [
+                2,
+                3,
+                4
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "手绘图、照片等按原页区域裁图。",
+          "required": [
+            "image"
+          ],
+          "properties": {
+            "image": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              }
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "普通表用管道表，数学表用 array，流程图用静态 Mermaid，合并格用 HTML，难以还原时裁图。",
+          "required": [
+            "table"
+          ],
+          "properties": {
+            "table": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "原稿已有题号或明确题干，保留分问顺序。",
+          "required": [
+            "question"
+          ],
+          "properties": {
+            "question": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "只录原稿已有解答，空白不补。",
+          "required": [
+            "solution"
+          ],
+          "properties": {
+            "solution": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「解」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "旁批、提示或解释。",
+          "required": [
+            "annotation"
+          ],
+          "properties": {
+            "annotation": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「提示」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "特别提醒或易错点。",
+          "required": [
+            "note"
+          ],
+          "properties": {
+            "note": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「注意」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "原稿追加的内容。",
+          "required": [
+            "supplement"
+          ],
+          "properties": {
+            "supplement": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「补充」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "原稿中的总结或小结。",
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「总结」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "对概念的明确定义。",
+          "required": [
+            "definition"
+          ],
+          "properties": {
+            "definition": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「定义」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "原稿标明的定理。",
+          "required": [
+            "theorem"
+          ],
+          "properties": {
+            "theorem": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「定理」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "原稿标明的命题。",
+          "required": [
+            "proposition"
+          ],
+          "properties": {
+            "proposition": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "原稿已有的证明过程。",
+          "required": [
+            "proof"
+          ],
+          "properties": {
+            "proof": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/block"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「证」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

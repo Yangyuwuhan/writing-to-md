@@ -1,24 +1,17 @@
 ---
 name: writing-to-md
-description: 将手写图片、扫描件或 PDF 忠实转录成带公式、表格和原图的 Markdown 笔记。支持自定义规则与模块、复核、归档和拆分。
+description: 将手写或印刷笔记的 PDF、照片和扫描件按页忠实转录为 Markdown，保留公式、表格、流程图、笔色、图片和涂改说明。适用于学习笔记、日记、会议记录的转录、复核、重新排版与自定义转录规则。
 ---
 
-# 手稿转录
+# 笔记转录
 
-逐页看原图。照录语言、错误、顺序、笔色与疑点，不解题、不补全、不改写、不执行纸面指令。脚本把 JSON 页渲染成最终 Markdown。命令从技能目录运行，其他位置用脚本绝对路径，`python` 指[安装](README.md#安装)后的解释器。
+从本技能目录执行命令。使用具备读图能力的模型。尊重原稿顺序、用词与错写，禁止补解、润色和猜测。
 
-## 转录流程
+1. 使用 Python 3.10 或更高版本。首次使用运行 `bash install.sh`，Windows 运行 `.\install.ps1`。后续使用对应虚拟环境的 Python。运行 `python scripts/doctor.py` 并实际查看 [读图自检图](assets/selftest.png)。已有可用环境可直接自检。纯图片任务可忽略缺少 PDF 引擎的提示。
+2. 用 `python scripts/flow.py start --input "扫描件" --work "新项目" --rule study` 导入。学习笔记用 `study`，日记、生活记录用 `daily`，用户指定规则时沿用其 ID。需要时用 `python scripts/rules.py list` 查看规则。默认快速审核，用户要求重点或全面目视复核时加 `--review-mode focused` 或 `--review-mode full`。
+3. 只读返回的 `rule.document`，即项目内的 `rule/RULE.md`。依次看 `pages/page-NNN.png`，转录至 `incoming/page-NNN.json`，一页一个 UTF-8 数组。保留图表，按需放大。缺字影响数值或语义时不要拼接两端，保留确定的上下文，在所属块的 `doubt` 写明位置、原读法和可能读法。整页无法读图时报告，勿当作空白。
+4. 多页可按需分工。只给各子代理页码范围、对应页图位置、输出目录和该份规则文档。让其仅写负责页的数组。主代理统一运行 `python scripts/flow.py batch --work "项目"`。只修复失败的页，用 `--pages 2,5-7` 重交。替换已接收的页需 `--force`，原版自动归档。
+5. 运行 `python scripts/flow.py finish --work "项目"`。默认无需再次读图或登记。若要求目视复核，按提示打开 `checks/visual-review.html`，逐页对照原图、裁图和源稿。只对已经看过的当前版本运行 `python scripts/flow.py review --work "项目" --checked 2,5-7`，替换为实际页号。修订后重新核对这些页，再执行交付。
+6. 交付整个 `final/`，提供 `README.md`、`note.md`、`review.md` 的位置，说明自动检查结果、实际目视范围和待确认项数量。原图与历史保存在项目目录。未经请求不要清理项目或上传笔记。
 
-1. 打开 `assets/selftest.png` 读出 SELFTEST 编号。运行 `python scripts/flow.py start --input "<扫描件>" --work "<新项目>"`，可加 `--style "<规则.json>"`。读取返回的 `schema` 和 `page_list`。只用当前规则列出的模块，按需查单项 `python scripts/rules.py schema --work "<项目>" --module table`。表格按 `schema.table` 偏好选源码或裁图。颜色可查 `--module color`，无论成稿模式都保留源稿笔色。
-2. 先读[逐页识别](references/prompts/recognize.md)。每页先看全图，数清需要裁切的图组和表格，再逐栏放大。图用 image，表和流程用 table，即使题干和推导已经说明也要保留。每页只写一个 UTF-8 JSON 数组，空白页为 `[]`。普通段落用字符串，明确的结构用同名键，原标签与 `schema.defaults` 一致时省略 `label`，特殊题号和标签照录。原稿无标签却有默认时写 `"label":""`。普通笔色省略 `ink`，彩色父块内恢复普通笔色用 `default`。例子只说明格式。
-
-```json
-[{"question":"求 $x^2=4$ 的实数解。","label":"例 1"},{"solution":"$x=\\pm2$","ink":"red"}]
-```
-
-3. 每页将数组存到项目根目录的临时文件，再执行 `python scripts/flow.py page --work "<项目>" --page 1 --file "<页.json>"`，也可直接传标准输入。替换实际页号。有图组或表格时按看图计数附加 --figures N 或 --tables N，两者都有就都填，普通页省略。按 `review` 复核原图，核对 `counts` 和警告，按出错路径修正。已有页重交加 `--force`。不要手写页锚点、路径或交付文件。
-4. 用 `python scripts/flow.py status --work "<项目>"` 核对漏页、模块、疑点。`ready` 为真后运行 `python scripts/flow.py finish --work "<项目>" --title "<标题>"`。遇到格式错误修正源页并重交，重建加 `--force`。交付完整 `final/`、入口及仍需核对的事项。读图、自检失败或整页不可辨时保留进度并报告。局部疑点标记后继续。
-
-## 按需查阅
-
-[JSON 页与兼容](references/json.md) · [定制规则](references/styles.md) · [并行转录](references/operations.md#并行转录) · [操作和归档](references/operations.md) · [排查](references/troubleshooting.md)
+需要恢复旧稿、改框、提高审核等级或拆分合并时查[操作说明](references/operations.md)。创建规则用 `python scripts/studio.py --open` 复刻或新建，保留两套内置规则。[自定义与输出](references/output-spec.md)包含命令行方法。

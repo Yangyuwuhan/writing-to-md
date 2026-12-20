@@ -1,42 +1,16 @@
-#!/usr/bin/env python3
-"""Run all standalone smoke groups using the current interpreter."""
-from __future__ import annotations
-
+"""Run every Python suite, including CLI and HTTP integration tests."""
 import subprocess
 import sys
 from pathlib import Path
+import os
 
-
-GROUPS = (
-    "test_document.py",
-    "test_json_flow.py",
-    "test_rules.py",
-    "test_scenarios.py",
-    "test_commands.py",
-    "test_studio.py",
-    "test_docs.py",
-    "test_flow.py",
-    "test_ingest_crop.py",
-    "test_assemble.py",
-    "test_mdcheck.py",
-    "test_pipeline.py",
-    "test_package.py",
-)
-
-
-def main() -> int:
-    failures = []
-    for group in GROUPS:
-        script = Path(__file__).resolve().with_name(group)
-        result = subprocess.run([sys.executable, "-B", script])
-        if result.returncode:
-            failures.append(group)
-    if failures:
-        print("failed: " + ", ".join(failures), file=sys.stderr)
-        return 1
-    print(f"ok: {len(GROUPS)} smoke groups passed")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+base = Path(__file__).resolve().parent
+bad = []
+for test in sorted(base.glob("test_*.py")):
+    print("==", test.name, flush=True)
+    cmd = [sys.executable, "-B", "-X", "utf8", str(test)]
+    if subprocess.run(cmd, cwd=base.parent, env={**os.environ,"PYTHONUTF8":"1"}).returncode:
+        bad.append(test.name)
+if bad:
+    raise SystemExit(f"failed {bad}")
+print("all Python suites passed")

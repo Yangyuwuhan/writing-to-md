@@ -1,0 +1,22 @@
+{
+  "id": "image",
+  "name": "插图",
+  "type": "image",
+  "cue": "手绘图、照片等按原页区域裁图。",
+  "label": {
+    "mode": "source",
+    "value": ""
+  },
+  "layout": "plain",
+  "template": "",
+  "examples": [
+    {
+      "image": [
+        50,
+        100,
+        950,
+        450
+      ]
+    }
+  ]
+}

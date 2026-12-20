@@ -1,53 +1,66 @@
-"""Loopback Studio API and preview parity, with a disposable project."""
-from http.client import HTTPConnection
+"""Exercise the loopback server against an isolated library."""
+import http.client
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
-from smoke_support import SKILL, run
+import threading
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import studio
 
 
-def check(project):
-    with subprocess.Popen([sys.executable, "-B", str(SKILL / "scripts/studio.py"),
-                           "--port", "0", "--work", str(project)], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, encoding="utf8", errors="replace") as server:
+class StudioTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.server = studio.create_server(0, self.root)
+        self.addCleanup(self.server.server_close)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, path, body=None, status=200, **headers):
+        conn = http.client.HTTPConnection(self.server.host, timeout=5)
         try:
-            origin = server.stdout.readline().strip().rstrip("/")
-            if not origin:
-                raise AssertionError(server.stderr.read())
-            def api(path, data=None, expected=200, site=origin):
-                client = HTTPConnection(origin.split("//")[1], timeout=5)
-                try:
-                    client.request("POST" if data is not None else "GET", path,
-                                   json.dumps(data) if data is not None else None,
-                                   {"Origin": site, "Content-Type": "application/json"})
-                    response = client.getresponse()
-                    body = response.read()
-                    assert response.status == expected, (response.status, body[:200])
-                    if expected == 200:
-                        return json.loads(body)
-                finally:
-                    client.close()
-            config = api("/config")
-            profile = config["presets"]["学术"]
-            data = dict(profile=profile, source=config["catalog"]["question"]["example"])
-            assert api("/profile", {"profile": profile})["profile"] == profile
-            preview = api("/render", data)
-            assert preview["markdown"].strip() == run("rules.py", "preview", "--module", "question").stdout.strip()
-            api("/apply", data, 403, site="http://example.invalid")
-            bad = dict(profile, overrides={"note": {"example": "<!-- wtm:note -->"}})
-            api("/apply", dict(data, profile=bad), 400)
-            assert not (project / "style.json").exists()
-            assert api("/apply", data) == preview
-            assert json.loads((project / "style.json").read_bytes()) == api("/config")["profile"] == profile
+            values = {"Origin": "http://" + self.server.host, "Content-Type": "application/json"}
+            values.update(headers)
+            conn.request("GET" if body is None else "POST", path,
+                         None if body is None else json.dumps(body), values)
+            response = conn.getresponse()
+            data = response.read()
+            self.assertEqual(response.status, status, data)
+            self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
+            if response.headers.get_content_type() == "application/json":
+                return json.loads(data)
         finally:
-            server.terminate()
+            conn.close()
+
+    def test_boundary(self):
+        self.request("/config", status=403, Host="invalid")
+        self.request("/save", {}, 403, Origin="null")
+        self.request("/save", {}, 403, **{"Content-Type": "text/plain"})
+        self.request("/save", {"rule": {}}, 400)
+        self.request("/save", {"rule": self.request("/config")["rules"]["daily"]}, 400)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_render_save(self):
+        config = self.request("/config")
+        self.assertEqual(set(config["builtinRules"]), {"study", "daily"})
+        rule = dict(config["rules"]["study"], id="demo", name="测试")
+        payload = {"rule": rule, "source": '["私密稿 $x+1$"]'}
+        result = self.request("/render", payload)
+        self.assertIn("私密稿", result["markdown"])
+        self.assertIn("previewError", self.request("/render", dict(payload, source="{}")))
+        self.assertFalse(list(self.root.iterdir()))
+        self.request("/save", payload)
+        for name in ("RULE.md", "GUIDE.md", "schema.json"):
+            saved = (self.root / "rules" / "demo" / name).read_text(encoding="utf8")
+            self.assertEqual(saved, result["artifacts"][name])
+            self.assertNotIn("私密稿", saved)
+        self.assertEqual(self.request("/config")["rules"]["demo"], rule)
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as temp:
-        work = Path(temp)
-        (work / "project.json").write_text("{}")
-        check(work)
-    print("ok: local Studio and CLI parity")
+    unittest.main()

@@ -1,0 +1,21 @@
+{
+  "id": "question",
+  "name": "题目",
+  "type": "content",
+  "cue": "原稿已有题号或明确题干，保留分问顺序。",
+  "label": {
+    "mode": "source",
+    "value": ""
+  },
+  "layout": "heading",
+  "template": "",
+  "examples": [
+    {
+      "question": [
+        "已知 $x=2$。",
+        "求 $x+1$。"
+      ],
+      "label": "例 3"
+    }
+  ]
+}

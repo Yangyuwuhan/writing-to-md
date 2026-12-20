@@ -1,0 +1,17 @@
+{
+  "id": "annotation",
+  "name": "提示",
+  "type": "content",
+  "cue": "旁批、提示或解释。",
+  "label": {
+    "mode": "default",
+    "value": "提示"
+  },
+  "layout": "quote",
+  "template": "",
+  "examples": [
+    {
+      "annotation": "先看定义。"
+    }
+  ]
+}

@@ -305,6 +305,7 @@ def main() -> None:
             warnings.append(
                 {
                     "code": "line-number",
+                    "page": next((p for i, p in reversed(markers) if i <= index), None),
                     "message": f"line {index + 1}: line-start number may render as a list; escape it if it is a problem number",
                 }
             )
@@ -329,8 +330,11 @@ def main() -> None:
             errors.append({"code": "image-not-file", "message": f"image is not a file: {target}"})
 
     table_errors(outside_tables, errors)
-    for warning in math_warnings(body):
-        warnings.append({"code": "math-unpaired", "message": warning})
+    clean_lines = body.split("\n")
+    regions = markers or [(0, None)]
+    for (offset, page), (end, _) in zip(regions, regions[1:] + [(len(clean_lines), None)]):
+        for warning in math_warnings("\n".join(clean_lines[offset:end])):
+            warnings.append({"code": "math-unpaired", "page": page, "message": warning})
 
     report = {
         "ok": not errors,

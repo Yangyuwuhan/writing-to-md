@@ -9,10 +9,7 @@ from smoke_support import assemble_and_check, check, fixture, ingest, run, write
 def check_forbidden_syntax() -> None:
     with fixture() as (root, scans):
         forbidden = ingest(root, scans, "检查")
-        write_fragment(
-            forbidden,
-            1,
-            """## 课堂笔记
+        invalid = """<!-- page:1 -->\n\n## 课堂笔记
 
 脚注[^1]
 
@@ -33,10 +30,8 @@ graph TD; A-->B; click A "https://example.invalid"
 <span style="color:#C00000"><span style="color:#1F6FEB">x</span></span>
 
 <style>body{color:red}</style>
-""",
-        )
-        write_fragment(forbidden, 2, "## 第二页")
-        run("assemble.py", "--work", str(forbidden), "--title", "检查")
+<!-- page:2 -->\n\n## 第二页"""
+        (forbidden / "draft/note.md").write_text(invalid, encoding="utf-8")
         result = run("mdcheck.py", "--work", str(forbidden), expect=1)
         report = json.loads((forbidden / "checks" / "mdcheck.json").read_text(encoding="utf-8"))
         codes = {error["code"] for error in report["errors"]}
@@ -56,8 +51,8 @@ def check_html_tables() -> None:
     <tr><td colspan="2"><span style="color:#C00000">范围</span></td></tr>
   </tbody>
 </table>"""
-        write_fragment(tables, 1, table)
-        write_fragment(tables, 2, "<table><tr><td>无表头</td></tr></table>")
+        write_fragment(tables, 1, {"table":table.replace('<span style="color:#C00000">范围</span>', "【【red:范围】】")})
+        write_fragment(tables, 2, {"table":"<table><tr><td>无表头</td></tr></table>"})
         assemble_and_check(tables)
         run("finalize.py", "--work", str(tables))
         check(table in (tables / "final" / "note.md").read_text(encoding="utf-8"), "HTML table changed on release")
@@ -85,7 +80,7 @@ def check_html_tables() -> None:
 def main() -> None:
     with fixture() as (root, scans):
         work = ingest(root, scans, "不等式")
-        write_fragment(work, 1, r"$0<p<1$，$x>0$，$0<a\leq1$，$\Delta>0$，$0<b<2$，$b>0$" + '\n\n条件 0<p<1。\n\n<span style="color:#C00000">证明</span>')
+        write_fragment(work, 1, r"$0<p<1$，$x>0$，$0<a\leq1$，$\Delta>0$，$0<b<2$，$b>0$" + '\n\n条件 0<p<1。\n\n【【red:证明】】')
         write_fragment(work, 2, "$$\n0<p<1\n$$\n\n$x>0$")
         run("assemble.py", "--work", work, "--title", "不等式")
         run("mdcheck.py", "--work", work)

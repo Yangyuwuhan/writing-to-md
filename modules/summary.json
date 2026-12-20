@@ -1,0 +1,17 @@
+{
+  "id": "summary",
+  "name": "总结",
+  "type": "content",
+  "cue": "原稿中的总结或小结。",
+  "label": {
+    "mode": "default",
+    "value": "总结"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "summary": "先化简，再求值。"
+    }
+  ]
+}

@@ -22,7 +22,10 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import hwlib  # noqa: E402
+import hwlib
+import project
+import assemble
+import visual_review
 from bundle import entry_text, sha256_file  # noqa: E402
 
 
@@ -71,14 +74,7 @@ def review_text(
     image_count: int,
     line_count: int,
 ) -> str:
-    questions_path = work / hwlib.DIRS["checks"] / "questions.md"
-    if questions_path.exists():
-        body = hwlib.read_text(questions_path).strip()
-        body = body.replace("# 待确认", "", 1).strip()
-        questions = body if body else "（无）"
-    else:
-        questions = "（无）"
-
+    questions = project.questions_text(manifest["questions"]).split("\n", 1)[1].strip()
     lines = [
         "# 交付说明",
         "",
@@ -93,13 +89,19 @@ def review_text(
         lines.append(f"- 自动检查：未通过（{len(errors)} 个问题）")
         for error in errors:
             lines.append(f"  - `{error.get('code')}` {error.get('message')}")
-    if report.get("warnings"):
+    visual = manifest.get("visual_review")
+    if visual:
+        def numbers(key):
+            return "、".join(map(str, visual[key])) or "无"
+        lines += [f"- 审核模式为 {visual['mode']}，待确认 {len(manifest['questions'])} 项。",
+                  f"- 应目视复核的页码为 {numbers('required')}。",
+                  f"- 已登记目视复核的页码为 {numbers('checked')}。",
+                  f"- 未登记目视复核的页码为 {numbers('unreviewed')}。",
+                  "- 自动检查覆盖结构与格式。公式、标签和笔迹的辨读仍需对照原稿。"]
+    if manifest.get("warnings"):
         lines += ["", "## 警告", ""]
-        for warning in report["warnings"]:
-            lines.append(f"- `{warning.get('code')}` {warning.get('message')}")
-    hints = hwlib.read_json(work / hwlib.DIRS["checks"] / "style.json", {}).get("warnings", [])
-    if hints:
-        lines += ["", "## 样式兼容提示", "", *[f"- {hint}" for hint in hints]]
+        for warning in manifest["warnings"]:
+            lines.append(f"- p{warning.get('page') or '全稿'} · {warning['message']}")
     lines += ["", "## 待确认", "", questions]
     return "\n".join(lines) + "\n"
 
@@ -146,6 +148,27 @@ def main() -> None:
             f"pages.json says {report['expected_pages']} pages, manifest says {manifest['pages']}"
         )
 
+    try:
+        status, pages, questions = project.inspect(work, manifest["review_mode"])
+        if (not status["ready"] or assemble.inputs(work, pages) != manifest["inputs"]
+                or manifest["md_sha256"] != sha256_file(note)
+                or any(sha256_file(draft / "figures" / name) != digest
+                       for name, digest in manifest["figures"].items())):
+            hwlib.fail("源稿、原图、草稿或裁图已变，请重新运行 flow.py finish")
+        visual = status["visual_review"]
+        warnings = status["warnings"] + report["warnings"]
+        if visual["mode"] == "focused":
+            extra = {w["page"] for w in warnings if w.get("page")}
+            visual["required"] = sorted(set(visual["required"]) | extra)
+            visual["pending"] = sorted(set(visual["required"]) - set(visual["checked"]))
+        if visual["pending"]:
+            comparison = visual_review.preview(work, visual["pending"], project.snapshot(work))
+            hwlib.fail(f"待目视复核页 {visual['pending']}，请核对 {comparison['preview']} 后使用 flow.py review --checked 登记")
+        manifest.update(visual_review=visual, warnings=warnings, questions=questions,
+                        open_questions=len(questions))
+        hwlib.write_json(manifest_path, manifest)
+    except (KeyError, ValueError, OSError) as exc:
+        hwlib.fail(f"草稿校验失败 {exc}")
     figures = collect_figures(note)
     pages_json = work / hwlib.DIRS["pages"] / "pages.json"
     page_data = hwlib.read_json(pages_json, {}) or {}
@@ -178,13 +201,16 @@ def main() -> None:
                 {"page": item.get("page"), "confidence": item.get("confidence")}
                 for item in manifest.get("fragments", [])
             ],
-            "open_questions": manifest.get("open_questions", 0),
+            "protocol": 3, "rule": manifest["rule"], "review_mode": visual["mode"],
+            "warnings": manifest["warnings"], "questions": questions, "open_questions": len(questions),
             "original_inputs": original_inputs,
             "released": released,
             "released_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "md_sha256": digest,
             "deliverable": "markdown",
         }
+        if "visual_review" in manifest:
+            final_manifest["visual_review"] = manifest["visual_review"]
         hwlib.write_json(tmp / "manifest.json", final_manifest)
         review = review_text(work, report, final_manifest, len(figures), line_count)
         hwlib.write_text(tmp / "review.md", review)

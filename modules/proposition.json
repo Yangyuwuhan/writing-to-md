@@ -1,0 +1,18 @@
+{
+  "id": "proposition",
+  "name": "命题",
+  "type": "content",
+  "cue": "原稿标明的命题。",
+  "label": {
+    "mode": "source",
+    "value": ""
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "proposition": "两个偶数之和为偶数。",
+      "label": "命题 1"
+    }
+  ]
+}

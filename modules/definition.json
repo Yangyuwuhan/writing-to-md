@@ -1,0 +1,17 @@
+{
+  "id": "definition",
+  "name": "定义",
+  "type": "content",
+  "cue": "对概念的明确定义。",
+  "label": {
+    "mode": "default",
+    "value": "定义"
+  },
+  "layout": "bold",
+  "template": "",
+  "examples": [
+    {
+      "definition": "只有两个正因数的自然数称为质数。"
+    }
+  ]
+}

@@ -1,170 +1,73 @@
-# 输出规范
+# 规则、模块和交付格式
 
-本文件描述交付结果。新项目使用[JSON 页](json.md)，旧项目使用[模块标记](modules.md)，由组装脚本确定样式。原有普通 Markdown 片段仍可使用。
+## 一份规则对应三种读者
 
-## 交付包
+Agent 读取项目中的 `rule/RULE.md`。用户查 `GUIDE.md`，每个模块都附可运行的一页示例。支持结构化输出的宿主可选 `schema.json`，它使用 JSON Schema 2020-12。完整校验还会检查坐标顺序、笔色边界、表格源码与模板效果。规则入口见[学习](../rules/study/GUIDE.md)和[日常](../rules/daily/GUIDE.md)。
 
-| 文件 | 用途 |
-|---|---|
-| `README.md` | 笔记入口，列出标题、页数、图片数、来源和待核对数量 |
-| `note.md` | 正文，保留页锚点和本地图片引用 |
-| `figures/` | 正文引用的裁图。没有图片时为空目录 |
-| `review.md` | 自动检查结果、警告、存疑、涂改和低置信度项 |
-| `manifest.json` | 页数、输入记录、来源映射和完整性信息 |
+单页输入为 UTF-8 JSON 数组。普通正文直接写字符串。需要标签、笔色或存疑说明时用带模块名的对象。语义块可含子块，按阅读顺序记录。没有与原稿匹配的语义块时用 text。段内和多行公式保留在字符串中。原稿中的问号保留原意。整行无法辨认时可写 `{"text":"","doubt":"第二行字迹模糊"}`。
 
-包内链接使用相对路径。原始整页扫描、草稿和检查中间文件留在项目目录。旧包可以没有入口文件，归档命令会在副本中生成入口。
+同一个对象只有一个模块键。label、ink、doubt 都可省略，标题类型额外允许 level。原稿标签与默认值相同可省略，标签为空字符串表示明确不显示。未填颜色继承父块的笔色，最外层为普通笔色。局部标记如 `【【red:因数】】`。当背景颜色或阅读器影响显示时，仍可从原始数组恢复笔色。
 
-## 正文 `note.md`
+## 自定义规则
 
-### 文件级
+运行 `python scripts/studio.py --open`。在工作室选择复制规则或新建，修改名称和 ID。选择现有模块可复用同一份定义。选择复刻模块可保留原类型并使用独立的 ID。直接修改共享模块会影响仍在引用它的自定义规则。默认的局部覆盖只影响所在规则。导出规则为包含所有模块定义的展开快照，导出单个模块为按 ID 索引的对象。
 
-- 编码 UTF-8，换行 LF，无 BOM。
-- 不得以 YAML frontmatter、HTML 头或 `<style>` 开头。
-- 每一页都必须以页锚点开始，格式固定：`<!-- page:N -->`，N 从 1 开始、连续、不重复。
-- 页与页之间恰好一个空行；行尾不留空格；文件以一个换行结束。
-- 笔记标题写入清单和交付入口，`note.md` 不自动注入总标题；原文有标题时按原文写 `##`。
+命令行可以直接创建或复刻。
 
-### 结构
-
-- 标题从 `##` 开始，建议最多到 `####`，不要跳级；`#` 只用于整份文档的总标题（可选）。
-- 段落之间一个空行，不用空格或制表符缩进段落。
-- 只有原文确实是列表时才用 `-` / `1.`；行首题号必须转义为 `13\.`。
-- 引用块用 `>`。提示默认使用普通引用，增强模式的 `alert` 生成 `[!NOTE]`。已有 Markdown 片段也可保留下列 GitHub Alerts。
-
-| 原文含义 | 写法 |
-|---|---|
-| 提示、技巧、方法 | `> [!TIP]` |
-| 注意、备注、补充 | `> [!NOTE]` |
-| 重要、关键 | `> [!IMPORTANT]` |
-| 警告、易错 | `> [!WARNING]` |
-| 小心、陷阱 | `> [!CAUTION]` |
-
-`[!TYPE]` 必须大写、单独占引用块第一行。
-
-
-### 留档注释
-
-| 注释 | 用途 |
-|---|---|
-| `<!-- page:N -->` | 页锚点，必须 |
-| `<!-- 原读法: ... -->` | 被划掉或改写前的原文 |
-| `<!-- 存疑: ... -->` | 字形可疑、印刷体归属不确定、分栏顺序不确定等 |
-
-- `原读法` 与 `存疑` 会进入 `checks/questions.md` 和 `final/review.md`；注释本身不渲染。
-- 注释另起一段或放在相关段落之后，不得放进 `$$` 公式内部。
-
-### 数学
-
-- 行内：`$x^2$`；独立公式：`$$ ... $$` 且单独成段。
-- 多行推导用 `\begin{aligned} ... \end{aligned}`。
-- 不得把整段推导塞进行内 `$...$`；不得用 `\(...\)`、`\[...\]`。
-- 公式内的换行用 `\\`，不得写成 Markdown 换行。
-- 每个 `$...$`、`$$...$$` 必须成对；行内 `$` 不得跨段。
-- `mdcheck` 只给 `math-unpaired` warning，不解析 LaTeX；交付前必须人工核对公式。
-
-### 颜色
-
-固定六色。阅读器过滤样式时，颜色可能不显示。
-
-| 笔迹 | 色值 |
-|---|---|
-| 红笔 | `#C00000` |
-| 蓝笔 | `#1F6FEB` |
-| 绿笔 | `#2E7D32` |
-| 橙/黄笔 | `#E65100` |
-| 紫笔 | `#6A1B9A` |
-| 铅笔/浅灰 | `#6B6B6B` |
-
-```markdown
-红笔 <span style="color:#C00000">先看条件</span>。
+```bash
+python scripts/rules.py list
+python scripts/rules.py clone study physics --name "物理课堂"
+python scripts/rules.py create events --name "活动记录" --modules text date supplement
+python scripts/rules.py show events
 ```
 
-- 只标记实际使用彩色笔的文字和公式。彩色下划线、圈号和箭头不转成字符。
-- 不得嵌套 `<span>`；不得用 `<font>`、`color:` 以外的样式属性。
-- 学术预设的同色行内内容共用一个 `<span>`，例如 `<span style="color:#C00000">由 $a=b$，得 $2a=2b$。</span>`。独立公式与公式内部局部色用 `\textcolor`。阅读器无法解析时切换到简洁预设，或测试彩笔预设。
+如需添加自己的语义模块，先将以下内容分别保存为 `meeting.json` 和 `extra.json`。ID 为小写字母开头，可含小写字母、数字、下划线和短横，最多 32 个字符。text 必须保留。
 
-### 表格
-
-- 普通表格使用管道表，首行表头，第二行分隔，其后为数据行。
-- 每一行的单元格数必须与表头一致；分隔行也必须一致；单元格内的竖线写成 `\|`。
-- 需要保留合并单元格、多级表头、无表头结构或单元格内换行时，可以使用独立的 HTML 表格块。表格前后留空行，表内连续书写。
-- 表格标签限于 `<table>`、`<thead>`、`<tbody>`、`<tr>`、`<th>`、`<td>`、`<br>`。单元格中也可使用既有六色 `<span>`。除 `<br>` 外的标签需要显式闭合。行可以直接放在 `<table>` 下，或全部放在行组中。
-- `<th>`、`<td>` 可用正整数 `rowspan`、`colspan`。各行展开后列数一致，单元格不得重叠。跨行范围限于当前行组或未分组的整张表。
-- HTML 单元格中的字面 `<`、`>`、`&` 写为 `&lt;`、`&gt;`、`&amp;`。含公式时采用模块表格或按行展开，避免将公式置入 HTML。
-- 跨页表格在每页分别闭合，原稿写有“（续）”时照录。原始边框和列宽可以省略。
-
-~~~html
-<table>
-  <thead>
-    <tr><th rowspan="2">类别</th><th colspan="2">参数</th></tr>
-    <tr><th>位置</th><th>尺度</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>正态分布</td><td>均值</td><td>标准差</td></tr>
-  </tbody>
-</table>
-~~~
-
-```markdown
-| 项目 | 说明 |
-|---|---|
-| $a$ | 示例 |
-| $b$ | 示例 |
+```json
+{
+  "version": 3, "id": "meeting", "name": "会议记录", "color": "default",
+  "modules": ["text", "date", "risk"],
+  "overrides": {"date":{"cue":"会议日期，保留原格式。"}}
+}
 ```
 
-### 图形
-
-- 图形从原页裁切。保存到 `draft/figures/page-NNN-figure-K.png`。
-- 正文只写相对路径：
-
-```markdown
-![图 p3-1](figures/page-003-figure-1.png)
+```json
+{
+  "risk": {
+    "id":"risk", "name":"风险", "type":"content",
+    "cue":"仅在原稿明确标出风险时使用。",
+    "label":{"mode":"default","value":"风险"},
+    "layout":"template", "template":"**{{label}}**\n\n{{body}}",
+    "examples":[{"risk":"交期可能延后。"}]
+  }
+}
 ```
 
-- 静态 Mermaid 流程图可用独立 mermaid 代码块。不得写 TikZ、SVG 代码，不得引用网络图片或绝对路径。
-- 图形跨页时在每页分别裁切，或用存疑注释标记不完整。图中避免带入页眉、页码和纸张格线。
-
-### 脚注
-
-允许标准 Markdown 脚注：
-
-```markdown
-正文中的说明[^1]。
-
-[^1]: 脚注内容。
+```bash
+python scripts/rules.py save meeting.json --modules extra.json
+python scripts/build_rules.py --rule meeting
+python scripts/build_rules.py --all
+python scripts/build_rules.py --check
+python scripts/flow.py start --input "会议.pdf" --work "会议笔记" --rule meeting
 ```
 
-- 使用 Markdown 脚注。需要多行定义时，将后续段落缩进四个空格。
-- 脚注定义可以放在页面末尾或文末；同一文档内 id 不重复。
+- 自定义库默认在 `~/.writing-to-md`。也可为上述命令、工作室和 start 指定相同的 `--library`，或统一设置 `WTM_RULE_HOME`。保持用户库与技能安装目录分开。
+- 用户库与内置库均按 `modules/ID.json`、`rules/ID/rule.json` 组织。模块引用按列表顺序排列，overrides 允许覆盖识别提示、名称、标签、模板与示例。不能用覆盖修改 ID 和结构类型。
+- 新的语义模块采用 content。复刻一种基础模块时沿用其 type。标签模式有 source、default、hidden、fixed。排版有 plain、bold、heading、quote、alert、template。模板须有一个 `{{body}}`，可有一个 `{{label}}`，不能添加图片、链接或 HTML。标题排版作用于标签，正文章节用 heading 模块。
+- color 的 default 分别对文字和公式着色，markers 保留双层标记，none 输出无色正文。复杂表格与静态流程图的兼容性取决于阅读器。
+- 保存已有用户 ID 会更新定义。工作室和 save 均会校验示例、更新文档。书写原始文件后也可用 build_rules 重新生成。`--check` 只检查，不写文件。变更共享模块后使用 `--all` 覆盖所有引用规则。
+- 项目快照 `rule/rule.json` 已合并各模块与局部设置。创建新项目之后的用户库变化不会回写既有项目。
 
-### 代码
+## 输出目录
 
-- 原文是代码时用 fenced code block，语言可写 `text` 等。
-- 代码块里的 `\input`、`\usepackage` 等原样保留，`mdcheck` 不检查代码块内容。
-- 行内代码用反引号；不要把整段推导放进代码块。
+| 文件或目录 | 内容 |
+| --- | --- |
+| `incoming/page-NNN.json` | Agent 提交的数组 |
+| `transcripts/page-NNN.doc.json` | 当前规范页，含协议版本、页码、可选置信度的值和 blocks |
+| `history/` | 版本、退回输入、目视复核登记 |
+| `draft/` | 从当前页重新渲染的 Markdown 和裁图 |
+| `checks/` | 结构报告、疑点及按需产生的对照材料 |
+| `final/` | README.md、note.md、review.md、manifest.json 和 figures/ |
+| `metrics/` | 本地命令耗时及汇总 |
 
-### 禁止项
-
-- YAML frontmatter、`:::` 围栏 div、`{.red}` 一类属性语法。
-- `<mark>`、`<u>`、`<style>`、`<font>`。允许的 HTML 语法见[颜色](#颜色)和[表格](#表格)。
-- ASCII 网格表、非流程类 Mermaid、TikZ。分布律可用 LaTeX array。
-- 正文中出现 `\input`、`\usepackage`、`\includegraphics`、`\write` 等 TeX 命令（只能出现在行内代码或代码块里）。
-
-## 清单 `manifest.json`
-
-| 字段 | 含义 |
-|---|---|
-| `title`、`generated_at`、`released_at` | 笔记标题、生成时间和交付时间 |
-| `source_note`、`deliverable` | 交付正文固定为 `note.md`，格式为 `markdown` |
-| `pages` | 正文页锚点的数量 |
-| `fragments` | 页序记录，每项含 `page` 和 `confidence`。未知置信度为 `null` |
-| `fragments[].origin` | 重组包中的原页记录，包含原笔记的 `title`、`md_sha256` 和 `page`。能定位扫描件时含 `file`、`file_sha256` 和扫描件内页码 `file_page`。再次重组沿用已有来源 |
-| `original_inputs` | 已知扫描件的文件名、大小、SHA-256 和页数 |
-| `open_questions` | 待核对事项总数，与入口及审核说明对应 |
-| `released`、`md_sha256` | 正式交付状态及正文 SHA-256 |
-
-旧包没有 `origin` 时，重组从它自身的标题、正文哈希和页码建立来源。草稿清单可以有片段路径，交付清单使用可独立携带的信息。
-
-## 审核与阅读器
-
-审核说明使用当前包的页码，单列自动检查警告与需要读原图确认的事项。显示效果由阅读器决定，尤其是颜色、公式和 HTML 单元格里的公式。阅读器不支持时，正文中的 LaTeX 源文依然可读。错误码和修复方法见[故障排查](troubleshooting.md)。
+成稿按 `<!-- page:N -->` 定位页码。分发时保留相对图片路径。review.md 逐项显示疑点，manifest.json 按 page、path、text 记录疑点，并区分应复核、已登记和未登记的页码。普通问号不会被当成审核条目。
