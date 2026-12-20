@@ -43,8 +43,6 @@ def project_pages(work):
 
 def start(args: argparse.Namespace) -> dict:
     started = now()
-    profile = rulebook.load_rule(args.rule, args.library)
-    artifacts = rulebook.artifacts(profile)
     work = args.work.expanduser().resolve() if args.work else None
     if work is not None and work.exists() and (not work.is_dir() or any(work.iterdir())):
         raise ValueError(f"--work must be new or empty: {work}")
@@ -52,6 +50,8 @@ def start(args: argparse.Namespace) -> dict:
     while not preflight.parent.exists():
         preflight = preflight.parent
     doctor = json.loads(run_step("doctor.py", "--json", "--work", str(preflight)))
+    profile = rulebook.load_rule(args.rule, args.library)
+    artifacts = rulebook.artifacts(profile)
     options = ["--work", str(work)] if work is not None else []
     result = json.loads(run_step("ingest.py", "--input", str(args.input), *options))
     work = Path(result["project"])

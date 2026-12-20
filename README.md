@@ -13,6 +13,8 @@
 
 需要 Python 3.10+ 与 Pillow 10.0+。PDF 导入另需 pypdfium2 4.30+。仅有图片时安装命令可加 `-ImagesOnly` 或 `--images-only`。已有合适的解释器也可以运行 `python -m pip install -r requirements.txt`。工作室使用本机浏览器和包内前端依赖，无需安装 Node.js。模型及读图功能由宿主提供。
 
+安装自检只检查 `skill.json` 中 `required_files` 列出的关键文件是否存在。修改脚本、提示词、样式或换行符后可直接运行。只有关键文件的路径或清单范围变化时，才需要编辑这份列表。
+
 Agent 直接按 [SKILL.md](SKILL.md) 操作。下文 `python` 指向已安装依赖的解释器。
 
 ```bash

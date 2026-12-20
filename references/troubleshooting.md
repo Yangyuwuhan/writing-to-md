@@ -4,7 +4,7 @@
 
 先用当前解释器运行 `python scripts/doctor.py --json`。PDF 需要 pypdfium2，图片依赖 Pillow。可以直接打开 `assets/selftest.png` 确认宿主能看图。读图不可用时保留项目进度。页图较小或接近空白会有提示，不能由空白检测替代实际看图。
 
-文件校验失败时检查是否安装了完整实验包。开发者修改源码后先确认规则和测试通过，再运行 `python scripts/build_skill_manifest.py`。避免在发布版上直接改内置文件，用户设置保存到独立用户库。
+`skill-files` 报错时，按提示补齐缺少的文件。若主动移动了关键文件，请同步更新 `skill.json` 的 `required_files` 相对路径。修改文件内容无需重建清单。自检通过只表明关键路径存在，脚本语法、规则内容和图片可读性可通过运行相应功能或测试确认。
 
 ## 页数组被退回
 

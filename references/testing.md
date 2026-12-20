@@ -4,10 +4,11 @@
 
 ```bash
 python scripts/build_rules.py --check
-python scripts/build_skill_manifest.py --check
 python scripts/doctor.py
 python tests/smoke.py
 ```
+
+`doctor.py` 检查环境和关键文件路径。修改源码后可直接运行测试。`build_rules.py --check` 单独检查生成的规则文档与模块定义是否一致。
 
 浏览器测试为可选的开发依赖。确保 Playwright 可由 Node.js 解析，并装有 Chromium。也可指定环境变量 BROWSER_CHANNEL 为 msedge，PYTHON 为虚拟环境解释器路径。运行 `node tests/browser.cjs`。
 
