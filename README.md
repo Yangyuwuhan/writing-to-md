@@ -8,7 +8,7 @@
 
 ## 先试一页
 
-已经安装 Skill 的话，把笔记照片和下面这句话一起发给 Agent。
+已经安装 Skill 的话，把笔记照片和下面这句话一起发给 Agent。也可以先用[带切线图的导数笔记](tests/notebooks/inputs/A/2.jpg)，或从 [24 页模拟笔记与参考转录](tests/notebooks/README.md)里挑一页。
 
 > 用 writing-to-md 按「学习」规则转录这张照片。保留原有公式、颜色和插图，看不清的地方记到审核报告。请把完整的交付目录和正文路径给我。
 

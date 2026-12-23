@@ -1,0 +1,81 @@
+[
+  {
+    "heading": "圆与切线",
+    "ink": "blue"
+  },
+  {
+    "text": "几何  /  课后整理",
+    "ink": "gray"
+  },
+  {
+    "text": "连接圆心和切点。看到两条切线时，先找两个直角，再找公共边。",
+    "ink": "blue"
+  },
+  {
+    "question": [
+      "如图，$PA$、$PB$ 分别切圆 $O$ 于 $A$、$B$。已知 $OP=10$，$OA=6$。",
+      "（1）求 $PA$ 的长。（2）求四边形 $OAPB$ 的面积。（3）求 $AB$ 的长。"
+    ],
+    "label": "例 7"
+  },
+  {
+    "image": [
+      102,
+      188,
+      515,
+      429
+    ]
+  },
+  {
+    "theorem": "圆的切线垂直于过切点的半径。",
+    "ink": "blue"
+  },
+  {
+    "solution": [
+      "连 $OA$、$OB$，设 $AB$ 与$OP$ 相交于点 $H$。",
+      "$\\because OA\\perp PA$，",
+      "$\\therefore PA^2=OP^2-OA^2$",
+      "$=100-36=64$。",
+      "所以 $PA=8$，同理 $PB=8$。"
+    ],
+    "label": "解（1）"
+  },
+  {
+    "solution": [
+      "连接 $OP$ 后分成两个直角三角形，面积相加。",
+      "$$S=2\\times\\frac{1}{2}\\times 6\\times 8=48。$$"
+    ],
+    "label": "（2）"
+  },
+  {
+    "annotation": "不是圆的面积！",
+    "label": "",
+    "ink": "red"
+  },
+  {
+    "solution": [
+      "$OA=OB$，$PA=PB$，所以 $O$、$P$ 都在 $AB$ 的垂直平分线上。",
+      "于是 $OP\\perp AB$，而且 $AH=BH$。",
+      "把 $\\triangle OAP$ 的面积用两种方法写出来。",
+      "$$\\frac12\\cdot OA\\cdot PA=\\frac12\\cdot OP\\cdot AH，$$",
+      "$AH=\\frac{6\\times8}{10}=4.8$，所以 $AB=9.6$。"
+    ],
+    "label": "（3）"
+  },
+  {
+    "supplement": [
+      "也可以直接用 $S=1/2\\cdot OP\\cdot AB$，因为两条对角线垂直。",
+      "这个公式不要求四边形是菱形，垂直这个条件才是关键。"
+    ],
+    "ink": "green"
+  },
+  {
+    "note": "由全等还能得到 $\\angle APO=\\angle BPO$，不要把角写成 $\\angle AOP$。",
+    "ink": "red"
+  },
+  {
+    "question": "如果只给出 $PA$ 和半径，能倒推 $OP$ 和 $AB$ 吗？",
+    "label": "变式",
+    "ink": "blue"
+  }
+]

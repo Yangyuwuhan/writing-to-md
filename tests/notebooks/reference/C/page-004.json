@@ -1,0 +1,71 @@
+[
+  {
+    "date": "2025.11.08    Saturday",
+    "ink": "purple"
+  },
+  {
+    "supplement": "小剧场字幕整理",
+    "label": "今天做的事"
+  },
+  "试听了 2 遍，旧版 03:07 那里的人声跟底噪叠在一起。",
+  "不要直接把词接上，前一行的句号留着。下面几句需要回听。",
+  {
+    "text": "00:42   Is that the last train, or the first one tomorrow?",
+    "ink": "blue"
+  },
+  {
+    "text": "00:48   The first one. I hope.",
+    "ink": "blue"
+  },
+  {
+    "text": "01:06   Wait for me by the north entrance.",
+    "ink": "blue"
+  },
+  {
+    "text": "01:13   North entrance? There are two signs.",
+    "ink": "blue"
+  },
+  {
+    "text": "01:19   The one with a blue door. You can see it from the bus.",
+    "ink": "blue"
+  },
+  {
+    "text": "02:01   Keep the ticket. It has a map on the back.",
+    "ink": "blue"
+  },
+  {
+    "text": "02:08   Right. I almost threw it away.",
+    "ink": "blue"
+  },
+  {
+    "supplement": "第一次的 first 有点轻，第二遍才听出来。hope 后面确实停了。",
+    "label": "回听",
+    "ink": "green"
+  },
+  {
+    "text": "01:19 那里不是 red door。蓝色的门在第二个镜头里才出现。",
+    "ink": "green"
+  },
+  {
+    "supplement": "文件",
+    "label": "本地"
+  },
+  "Scene-07 / take-02 / EN-v1.srt    23.976 fps",
+  "Scene-07 / take-02 / CN-v1.srt    23.976 fps",
+  "试播用的片段  00:00:41,520 → 00:01:28,040",
+  "留在桌面的 copy (2) 是旧版，明天确认以后再整理。",
+  {
+    "supplement": "I 和 l，O 和 0，别凭感觉换。",
+    "label": "校对",
+    "ink": "red"
+  },
+  {
+    "text": "屏幕上写的是 Gate 01，不是 Gate O1。前面那个字母 O 是站名缩写。",
+    "ink": "red"
+  },
+  "回来时突然觉得，把两句都译成“末班车”会把笑点弄没了。一句说今天，一句说明天，中间还有一个很短的停顿。明天找没看过片子的人试一下，看看能不能听明白。",
+  {
+    "text": "先放原声，再放带字幕的。顺序别弄反了！",
+    "ink": "purple"
+  }
+]

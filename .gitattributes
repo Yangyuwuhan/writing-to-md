@@ -1,4 +1,6 @@
 * text=auto eol=lf
 *.woff2 binary
 *.png binary
+tests/notebooks/**/*.jpg binary
+tests/notebooks/*.pdf binary
 studio/deps/** -text

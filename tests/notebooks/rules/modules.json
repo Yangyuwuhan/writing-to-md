@@ -1,0 +1,32 @@
+{
+  "station": {
+    "id": "station",
+    "name": "点位",
+    "type": "content",
+    "cue": "记录观察点的编号、站位或路线。照录原稿里的编号。",
+    "label": {"mode": "default", "value": "点位"},
+    "layout": "bold",
+    "template": "",
+    "examples": [{"station": "02 对岸斜坡，面朝河。"}]
+  },
+  "sighting": {
+    "id": "sighting",
+    "name": "观察",
+    "type": "content",
+    "cue": "有标注的现场观察或受访者原话。原稿写了说话人时用该称呼作标签，时间照录在正文里。",
+    "label": {"mode": "default", "value": "观察"},
+    "layout": "quote",
+    "template": "",
+    "examples": [{"sighting": "06:32 有人拉铁链。"}, {"sighting": "他不按铃。", "label": "师傅"}]
+  },
+  "followup": {
+    "id": "followup",
+    "name": "待办",
+    "type": "content",
+    "cue": "记录者明确列出的回听、补拍或回访事项，只保留原稿已经写出的安排。",
+    "label": {"mode": "default", "value": "待办"},
+    "layout": "template",
+    "template": "**{{label}}**\n\n{{body}}",
+    "examples": [{"followup": "在对岸也画一张图。", "ink": "red"}]
+  }
+}

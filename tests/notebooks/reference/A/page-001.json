@@ -1,0 +1,97 @@
+[
+  {
+    "heading": "整除与余数",
+    "ink": "blue"
+  },
+  {
+    "text": "9 / 12  周四",
+    "ink": "gray"
+  },
+  {
+    "definition": "设 $a,b$ 是整数，$b\\ne0$。若存在整数 $k$，使得 $a=kb$，就说 $b$【【red:整除】】$a$，记作 $b\\mid a$。这时 $b$ 是 $a$ 的一个【【red:因数】】。"
+  },
+  "$3\\mid 12$，但 $12$ 不能整除 $3$。还要记得 $3\\mid 0$！",
+  {
+    "annotation": "谁在前面？",
+    "label": "",
+    "ink": "red"
+  },
+  {
+    "question": "写出 $36$ 的所有正因数。怎么保证没有遗漏？",
+    "label": "例 1",
+    "ink": "blue"
+  },
+  {
+    "solution": [
+      "先找成对出现的因数。一边从小到大，另一边从大到小。",
+      "$36=1\\times36=2\\times18=3\\times12=4\\times9=6\\times6$。",
+      "所以有 $1,2,3,4,6,9,12,18,36$，共 $9$ 个。",
+      {
+        "annotation": "两个 6 只数一次",
+        "label": "",
+        "ink": "red"
+      }
+    ]
+  },
+  {
+    "proposition": "若 $d\\mid a$ 且 $d\\mid b$，那么对任意整数 $s,t$，有 $d\\mid(sa+tb)$。",
+    "label": "命题 1",
+    "ink": "blue"
+  },
+  {
+    "proof": [
+      "由定义，设 $a=md, b=nd$，其中 $m,n$ 均为整数。",
+      "$$sa+tb=s(md)+t(nd)=(sm+tn)d。$$",
+      "又因为 $sm+tn$ 是整数，所以 $d\\mid(sa+tb)$。"
+    ]
+  },
+  {
+    "supplement": "特别地，取 $s=1,t=-1$，就得到 $d\\mid(a-b)$。",
+    "ink": "green"
+  },
+  {
+    "note": "反过来，只知道 $d\\mid(a-b)$ 就够吗？试一试 $a=5,b=2,d=3$。",
+    "ink": "red"
+  },
+  {
+    "heading": "带余除法",
+    "ink": "blue",
+    "level": 3
+  },
+  {
+    "theorem": [
+      "给定整数 $a$ 和正整数 $b$，有唯一的整数 $q,r$，满足",
+      "$$a=bq+r,\\qquad 【【red:0\\le r<b】】。$$"
+    ]
+  },
+  {
+    "annotation": "等号只在左边",
+    "label": "",
+    "ink": "red"
+  },
+  {
+    "question": "求 $-17$ 除以 $5$ 的商和余数。",
+    "label": "例 2",
+    "ink": "blue"
+  },
+  {
+    "solution": [
+      "$-17=5\\times(-3)-2$，这里的 $-2$ 不合要求。",
+      "把商再减去 $1$，余数加上 $5$。",
+      "$-17=5\\times(-4)+3$。所以 $q=-4,r=3$。"
+    ]
+  },
+  {
+    "summary": "检验时看两件事，一是乘回去再加余数，二是看余数范围。",
+    "ink": "green"
+  },
+  {
+    "question": "若两个整数除以 $7$ 的余数分别是 $5$ 和 $6$，它们的和与积除以 $7$ 各余几？差呢？",
+    "label": "练习 3"
+  },
+  {
+    "annotation": "把第 2 题的算法再从头写一次。",
+    "label": "",
+    "ink": "purple"
+  }
+]

@@ -1,0 +1,161 @@
+[
+  {
+    "heading": "周练摘页"
+  },
+  {
+    "text": "代数   第 2 组",
+    "ink": "gray"
+  },
+  {
+    "heading": "一、因式分解",
+    "level": 3
+  },
+  {
+    "question": "分解 $x^2-1$。",
+    "label": "1."
+  },
+  {
+    "solution": "$x^2-1=(x-1)(x+1)$。",
+    "ink": "blue"
+  },
+  {
+    "question": "分解 $x^2+4x+4$。",
+    "label": "2."
+  },
+  {
+    "solution": [
+      "$=x^2+2\\cdot2x+2^2$",
+      "$=(x+2)^2$。"
+    ],
+    "ink": "blue"
+  },
+  {
+    "note": "最后一个数也要开平方。",
+    "ink": "red"
+  },
+  {
+    "question": "分解 $2x^2-8$。",
+    "label": "3."
+  },
+  {
+    "solution": [
+      "$2(x^2-4)$",
+      "$=2(x-2)(x+2)$。"
+    ],
+    "ink": "blue"
+  },
+  {
+    "annotation": "先提公因式，再看括号里面。",
+    "label": "",
+    "ink": "purple"
+  },
+  {
+    "question": "分解 $x^3-4x^2+4x$。",
+    "label": "4."
+  },
+  {
+    "solution": [
+      "$x(x^2-4x+4)$",
+      "$=x(x-2)^2$。"
+    ],
+    "ink": "blue"
+  },
+  {
+    "question": "分解 $(a+b)^2-(a-b)^2$。",
+    "label": "5."
+  },
+  {
+    "solution": [
+      "原式 $=[(a+b)+(a-b)]$",
+      "$\\qquad\\times[(a+b)-(a-b)]$",
+      "$=2a\\times2b=4ab$。"
+    ],
+    "ink": "blue"
+  },
+  {
+    "annotation": "也可以直接展开，再合并。",
+    "label": "",
+    "ink": "red"
+  },
+  {
+    "question": "分解 $3x^2y-12y^3$。",
+    "label": "6."
+  },
+  {
+    "heading": "二、判断并说明理由",
+    "level": 3
+  },
+  {
+    "question": "若 $x^2=9$，则 $x=3$。",
+    "label": "7."
+  },
+  {
+    "solution": "错。还有 $x=-3$。",
+    "label": "答",
+    "ink": "blue"
+  },
+  {
+    "annotation": "别只写正的那个根。",
+    "label": "",
+    "ink": "red"
+  },
+  {
+    "question": "对任意实数 $x$，下式成立。$(x+1)^2=x^2+1$",
+    "label": "8."
+  },
+  {
+    "solution": [
+      "错。右边少了【【red:中间项】】$2x$。",
+      "取 $x=1$，左边 $4$，右边 $2$。"
+    ],
+    "label": "答",
+    "ink": "blue"
+  },
+  {
+    "question": "若 $a>b$，则 $a^2>b^2$。",
+    "label": "9."
+  },
+  {
+    "solution": [
+      "不一定。比如 $a=-1,b=-3$。",
+      "$-1>-3$，但 $1<9$。"
+    ],
+    "label": "答",
+    "ink": "blue"
+  },
+  {
+    "annotation": "如果 $a,b$ 都是正数呢？",
+    "label": "追问",
+    "ink": "red"
+  },
+  {
+    "question": "已知 $xy=0$，则 $x=y=0$。",
+    "label": "10."
+  },
+  {
+    "solution": [
+      "错。只要有一个为零就行。",
+      "举例 $x=2,y=0$。"
+    ],
+    "label": "答",
+    "ink": "blue"
+  },
+  {
+    "heading": "三、再想一想",
+    "level": 3
+  },
+  {
+    "question": "已知 $a+b=5$，$ab=3$，求 $a^2+b^2$ 和 $(a-b)^2$。",
+    "label": "11."
+  },
+  {
+    "annotation": "不用先把两个数算出来！",
+    "label": "",
+    "ink": "purple"
+  },
+  {
+    "question": "若 $a^2=b^2$，能推出 $a=b$ 吗？",
+    "label": "12."
+  },
+  "订正时保留原来的判断，在旁边注明理由。"
+]

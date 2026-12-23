@@ -1,0 +1,52 @@
+[
+  {
+    "heading": "光照时长与萌发记录"
+  },
+  {
+    "text": "科学实践   第二周",
+    "ink": "gray"
+  },
+  {
+    "heading": "记录要求",
+    "level": 3
+  },
+  "每盘开始时均放入二十粒种子。每天同一时间观察，只计胚根露出种皮的种子。",
+  "记录的是到当天为止的累计数。若换盘、换位置或补水，在最后一列写清原因。",
+  {
+    "annotation": "先数左边的盘，贴纸脱落的那一盘按照片里的顺序找。",
+    "label": "",
+    "ink": "blue"
+  },
+  {
+    "table": "<table><tr><th rowspan=\"2\">光照</th><th rowspan=\"2\">盘号</th><th colspan=\"3\">萌发数（粒）</th><th rowspan=\"2\">备注</th></tr><tr><th>第 2 天</th><th>第 4 天</th><th>第 6 天</th></tr><tr><td rowspan=\"2\">【【blue:12 h】】</td><td>【【blue:A1】】</td><td>【【blue:3】】</td><td>【【blue:11】】</td><td>【【blue:17】】</td><td></td></tr><tr><td>【【blue:A2】】</td><td>【【blue:4】】</td><td>【【blue:10】】</td><td>【【blue:16】】</td><td>【【blue:周三补水】】</td></tr><tr><td rowspan=\"2\">【【blue:6 h】】</td><td>【【blue:B1】】</td><td>【【blue:2】】</td><td>【【blue:9】】</td><td>【【blue:13】】</td><td>【【blue:移近窗户】】</td></tr><tr><td>【【blue:B2】】</td><td>【【blue:1】】</td><td>【【blue:8】】</td><td></td><td>【【blue:标签脱落】】</td></tr><tr><td rowspan=\"2\">【【blue:遮光】】</td><td>【【blue:C1】】</td><td>【【blue:0】】</td><td>【【blue:4】】</td><td>【【blue:6】】</td><td></td></tr><tr><td>【【blue:C2】】</td><td>【【blue:0】】</td><td>【【blue:3】】</td><td>【【blue:5】】</td><td>【【blue:盘沿积水】】</td></tr></table>",
+    "doubt": "B2 第 6 天的数字被反复涂过，无法辨认。A1、C1 的备注原本为空。"
+  },
+  {
+    "annotation": "B2 的最后一格涂花了，先别算这组的平均值。",
+    "label": "",
+    "ink": "red"
+  },
+  {
+    "question": "比较 A1 与 A2 第 6 天的结果。计算各自的萌发率。",
+    "label": "1."
+  },
+  {
+    "solution": "$17/20=85\\%$，$16/20=80\\%$，前者高 5 个百分点。",
+    "ink": "blue"
+  },
+  {
+    "question": "能不能把三组的差异完全归因于光照时长？写出可能的干扰因素。",
+    "label": "2."
+  },
+  {
+    "solution": [
+      "不能。补水次数、盘的位置和窗边温度也不同。",
+      "下回每天把各组的位置轮换一次，另外量一下用水量。"
+    ],
+    "ink": "blue"
+  },
+  {
+    "note": "原始记录按盘号留存，统计时不要把缺测写成零。",
+    "ink": "red"
+  }
+]
