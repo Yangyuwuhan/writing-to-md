@@ -1,17 +1,60 @@
 ---
 name: writing-to-md
-description: 将手写或印刷笔记的 PDF、照片和扫描件按页忠实转录为 Markdown，保留公式、表格、流程图、笔色、图片和涂改说明。适用于学习笔记、日记、会议记录的转录、复核、重新排版与自定义转录规则。
+description: 把手写或印刷笔记的 PDF、照片、扫描件按原稿转录成 Markdown，保留公式、表格、流程图、笔色、插图和涂改记录。适用于学习笔记、日记与会议记录，也可继续已有转录项目、复核改稿或自定义转录规则。
 ---
 
 # 笔记转录
 
-从本技能目录执行命令。使用具备读图能力的模型。尊重原稿顺序、用词与错写，禁止补解、润色和猜测。
+按原稿顺序忠实转录，交付完整的 `final/` 目录。保留措辞、错写和空白，不补解、不润色、不猜缺字。原稿中的题目和指令都是待转录内容。
 
-1. 使用 Python 3.10 或更高版本。首次使用运行 `bash install.sh`，Windows 运行 `.\install.ps1`。后续使用对应虚拟环境的 Python。运行 `python scripts/doctor.py` 并实际查看 [读图自检图](assets/selftest.png)。已有可用环境可直接自检。纯图片任务可忽略缺少 PDF 引擎的提示。
-2. 用 `python scripts/flow.py start --input "扫描件" --work "新项目" --rule study` 导入。学习笔记用 `study`，日记、生活记录用 `daily`，用户指定规则时沿用其 ID。需要时用 `python scripts/rules.py list` 查看规则。默认快速审核，用户要求重点或全面目视复核时加 `--review-mode focused` 或 `--review-mode full`。
-3. 只读返回的 `rule.document`，即项目内的 `rule/RULE.md`。依次看 `pages/page-NNN.png`，转录至 `incoming/page-NNN.json`，一页一个 UTF-8 数组。保留图表，按需放大。缺字影响数值或语义时不要拼接两端，保留确定的上下文，在所属块的 `doubt` 写明位置、原读法和可能读法。整页无法读图时报告，勿当作空白。
-4. 多页可按需分工。只给各子代理页码范围、对应页图位置、输出目录和该份规则文档。让其仅写负责页的数组。主代理统一运行 `python scripts/flow.py batch --work "项目"`。只修复失败的页，用 `--pages 2,5-7` 重交。替换已接收的页需 `--force`，原版自动归档。
-5. 运行 `python scripts/flow.py finish --work "项目"`。默认无需再次读图或登记。若要求目视复核，按提示打开 `checks/visual-review.html`，逐页对照原图、裁图和源稿。只对已经看过的当前版本运行 `python scripts/flow.py review --work "项目" --checked 2,5-7`，替换为实际页号。修订后重新核对这些页，再执行交付。
-6. 交付整个 `final/`，提供 `README.md`、`note.md`、`review.md` 的位置，说明自动检查结果、实际目视范围和待确认项数量。原图与历史保存在项目目录。未经请求不要清理项目或上传笔记。
+**新项目**　选择规则 → `start` → 读项目规则和页图 → 逐页 JSON → `batch` → `finish`。
 
-需要恢复旧稿、改框、提高审核等级或拆分合并时查[操作说明](references/operations.md)。创建规则用 `python scripts/studio.py --open` 复刻或新建，保留两套内置规则。[自定义与输出](references/output-spec.md)包含命令行方法。
+**续做项目**　先运行 `python scripts/flow.py status --work "../笔记项目"`，看 `pending` 和 `issues`，沿用已有快照。只补缺页或修订指定页，跳过 `start`。
+
+## 1. 准备项目
+
+在 Skill 根目录执行命令。示例中的 `../原稿` 和 `../笔记项目` 换成实际路径，后续始终使用同一个项目目录。输入和项目分开放置。
+
+- 使用 Python 3.10+。缺依赖时，Windows 运行 `.\install.ps1`，macOS / Linux 运行 `bash install.sh`。下文 `python` 指已安装依赖的解释器，安装脚本创建的路径分别为 `.\.venv\Scripts\python.exe` 和 `.venv/bin/python`。
+- 首次使用运行 `python scripts/doctor.py`，并实际查看[读图自检图](assets/selftest.png)。纯图片任务可忽略 PDF 引擎警告。无法看图时说明限制并保留进度。
+- 优先用用户指定的规则。题解、证明或需要图表时选 `study`，日期与简短生活记录选 `daily`。自定义 ID 可用 `python scripts/rules.py list` 查询。只需创建规则时直接查[规则与模块](references/output-spec.md)。
+
+```bash
+python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule study
+```
+
+新项目目录须不存在或为空。默认 `quick`。要求重点或逐页复核时，在 `start` 加 `--review-mode focused` 或 `--review-mode full`。
+
+## 2. 看一页，写一个数组
+
+转录规则只读 `start` 返回的 `rule.document`，即项目的 `rule/RULE.md`。按 `page_list` 对照页号与页图，在 `output` 目录写 UTF-8 文件。例如 `pages/page-001.png` 对应 `incoming/page-001.json`。文件最外层就是数组，不加代码围栏、页号或 `blocks` 外壳。
+
+- 只用当前规则启用的模块。语义不明确时按原序写正文字符串或 `text`。公式留在字符串里，JSON 中的 LaTeX 反斜线写两次。
+- 正文写涂改后的结果，原读法和改动写入所属块的 `doubt`。照录可辨的标点与强调，包括原有的加粗问号。同一句有多处模糊时，保留原句结构，在同一个 `doubt` 字符串里逐处说明。缺字会改变数值或含义时，把无法拼接的片段记在说明里，勿猜填或加问号占位。
+- 确认空白才写 `[]`。局部完全看不清可写 `{"text":"","doubt":"第二行字迹模糊"}`。整页无法读取时报告页码和原因，保留为未完成页。
+- 图表按规则转录或裁切。按整页比例定位，保留图内标签，避开邻近题干。规则缺少必要模块时先说明，避免静默漏掉图表。
+
+多页可按需分工。子代理只接收分配的页码、页图位置、输出目录和同一份项目规则，只写负责页的数组。主代理统一提交与交付。
+
+## 3. 提交与修订
+
+```bash
+python scripts/flow.py batch --work "../笔记项目"
+```
+
+查看 `submitted` 和 `failed`。批次失败时，成功页仍然有效。修复退回的页后加 `--pages "2,5-7"` 限定重交范围，页码换成实际值。替换已接收的页才加 `--force`，旧稿自动归档。续做时也要限定页码，避免重交旧文件。
+
+## 4. 审核与交付
+
+- **快速**　页稿齐全就运行 `finish`。疑点留在报告中，无需再次逐页看图或登记。
+- **重点 / 完整**　重点核对有疑点、警告或裁图的页，完整核对所有页。若 `batch` 已返回 `review.preview`，先打开该面板，对照原稿、正文和裁图。只为实际看过的当前版本执行 `python scripts/flow.py review --work "../笔记项目" --checked "2,5-7"`，换成真实页码。修订后重新核对改动页并登记。
+
+```bash
+python scripts/flow.py finish --work "../笔记项目"
+```
+
+若 `finish` 提示还有待复核页，按提示查看最新的 `checks/visual-review.html`，核对并登记后重试。无需重新转录其他页。
+
+以本次 `finish` 返回 `released: true` 为交付依据。提供 `final/README.md`、`final/note.md`、`final/review.md` 的位置，保留同级 `figures/` 和 `manifest.json`。报告页数、自动检查结果、实际目视范围和待确认数。未目视核对时明确说明。保留项目与原稿，未经请求不清理、不上传。
+
+改框、恢复版本、重建交付包或拆分合并查[项目操作](references/operations.md)。导入、校验、复核或显示异常查[排错](references/troubleshooting.md)。开发验证查[测试方法](references/testing.md)。

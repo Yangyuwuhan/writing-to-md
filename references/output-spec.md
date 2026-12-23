@@ -1,18 +1,71 @@
-# 规则、模块和交付格式
+# 页稿、规则与交付文件
 
-## 一份规则对应三种读者
+## 先选对文档
 
-Agent 读取项目中的 `rule/RULE.md`。用户查 `GUIDE.md`，每个模块都附可运行的一页示例。支持结构化输出的宿主可选 `schema.json`，它使用 JSON Schema 2020-12。完整校验还会检查坐标顺序、笔色边界、表格源码与模板效果。规则入口见[学习](../rules/study/GUIDE.md)和[日常](../rules/daily/GUIDE.md)。
+每套规则由同一组模块定义生成三份资料。内置规则和内置模块只读，可复刻后修改。
 
-单页输入为 UTF-8 JSON 数组。普通正文直接写字符串。需要标签、笔色或存疑说明时用带模块名的对象。语义块可含子块，按阅读顺序记录。没有与原稿匹配的语义块时用 text。段内和多行公式保留在字符串中。原稿中的问号保留原意。整行无法辨认时可写 `{"text":"","doubt":"第二行字迹模糊"}`。
+| 读者 | 用途 | 学习 | 日常 |
+| --- | --- | --- | --- |
+| 转录 Agent | 模块选择、字段与简例 | [RULE.md](../rules/study/RULE.md) | [RULE.md](../rules/daily/RULE.md) |
+| 用户 | 每个模块的完整示例和排版说明 | [GUIDE.md](../rules/study/GUIDE.md) | [GUIDE.md](../rules/daily/GUIDE.md) |
+| 支持结构化输出的宿主 | 可选的 JSON Schema 2020-12 | [schema.json](../rules/study/schema.json) | [schema.json](../rules/daily/schema.json) |
 
-同一个对象只有一个模块键。label、ink、doubt 都可省略，标题类型额外允许 level。原稿标签与默认值相同可省略，标签为空字符串表示明确不显示。未填颜色继承父块的笔色，最外层为普通笔色。局部标记如 `【【red:因数】】`。当背景颜色或阅读器影响显示时，仍可从原始数组恢复笔色。
+实际转录只需项目里的 `rule/RULE.md`。`start` 将选中的模块和局部设置合并为 `rule/rule.json`，同时写入上述三份资料。程序按该快照校验并渲染，后续修改用户库不会回写旧项目。Schema 只覆盖结构，公式边界、坐标顺序、表格源码和排版仍由程序检查。
 
-## 自定义规则
+## Agent 提交的页稿
 
-运行 `python scripts/studio.py --open`。在工作室选择复制规则或新建，修改名称和 ID。选择现有模块可复用同一份定义。选择复刻模块可保留原类型并使用独立的 ID。直接修改共享模块会影响仍在引用它的自定义规则。默认的局部覆盖只影响所在规则。导出规则为包含所有模块定义的展开快照，导出单个模块为按 ID 索引的对象。
+一页一个 UTF-8 数组，保存在 `incoming/page-NNN.json`。以下是一页「学习」规则的示例。
 
-命令行可以直接创建或复刻。
+```json
+[
+  {"heading":"整除与因数"},
+  "当 $b\\mid a$ 时，称 $b$ 是 $a$ 的一个【【red:因数】】。",
+  {"question":"写出 6 的正因数。","label":"例 1"},
+  {"solution":["$1,2,3,6$。",{"supplement":"不要漏掉 1。"}],"ink":"blue"},
+  {"text":"共 4 个。","doubt":"原稿先写 3，后改为 4。"}
+]
+```
+
+- 普通正文可直接写字符串。对象只放一个启用的模块键，可附 `label`、`ink`、`doubt`。只有标题类型可加 `level`，取 2、3、4，默认 2。`text` 的值必须是字符串，语义模块可用字符串或非空子块数组。
+- `label` 保留原标签。原文和默认标签相同就省略。原文无标签而规则会补标签时，用 `"label":""` 抑制显示。题号写进标签后，正文不重复一遍。
+- `ink` 为整块笔色。省略时继承上级，最外层默认普通笔色。局部用 `【【red:词语】】`，`default` 恢复普通色。局部标记不能互相嵌套，可以包住整个公式或只标公式内部的一段，避免交叉闭合。
+- `doubt` 是一个非空字符串，写明位置、原读法和不确定的部分。每个含 `doubt` 的块计一项，同一块多处疑点一起说明。正文只保留可辨内容或修改后的结果，说明进入 `review.md`。普通问号和加粗问号照录，不触发统计。
+- 确认空白的页写 `[]`。整行都无法辨读时，用 `{"text":"","doubt":"第二行笔迹模糊"}` 保留位置。整页图片无法打开或无法辨读时报告页码，先解决输入问题。
+
+### 图表怎么选
+
+下表适用于启用了相应模块的规则。「日常」内置规则只有 `text`、`date`、`supplement`，需要图表时可以复刻后添加模块。
+
+| 原稿 | 在 `table` 中提交的内容 |
+| --- | --- |
+| 普通行列表 | 完整 Markdown 管道表字符串。表头和分隔行齐全，分隔行每列至少三个短横，空格、原有短横和零分别保留 |
+| 分布律等数学表 | 单个 LaTeX `array` 环境，至少两行，列格式限 `c`、`l`、`r` 和竖线，各行列数一致 |
+| 合并单元格 | 完整 HTML 表。使用 `table`、`tr`、`th`、`td`、`br`，可使用 `thead`、`tbody` 分组，单元格可用 `rowspan`、`colspan` |
+| 流程图 | 静态 Mermaid `flowchart` 或 `graph` 源码，保留节点和连线，不含交互、链接、HTML 或样式指令 |
+| 关系难辨、结构过于复杂或目标阅读器无法显示 | 裁框数组，图注另行转录 |
+
+插图用 `image`，表格裁切用 `table`。裁框顺序为 `[左,上,右,下]`，原点在左上角。横坐标除以整页宽度、纵坐标除以整页高度，各乘 1000 取整数。左小于右，上小于下，数值范围 0–1000。
+
+```json
+[
+  {"table":"| 项目 | 数值 |\n| --- | --- |\n| 甲 |  |\n| 乙 | - |\n| 丙 | 0 |"},
+  {"table":[80,340,910,570]},
+  {"image":[120,630,800,920]}
+]
+```
+
+## 创建和复用规则
+
+### 工作室
+
+运行 `python scripts/studio.py --open`。选择「复刻规则」或「新建规则」，填写新 ID。引用模块会共享定义，局部覆盖只影响当前规则。希望独立修改时用「复刻模块」。保存共享模块会更新引用它的其他用户规则。
+
+- 用「当前模块」或「全套示例」检查效果。「打开 JSON」读取试排用的**页数组**。保存规则不会保存私人试排稿，要留稿请在 JSON 页下载。
+- 「导出规则」得到展开的规则快照，包含完整模块对象。命令行 `rules.py save` 接受下方的**规则源定义**，两种格式不能直接互换。备份可继续编辑的规则时保留用户库的 `rules/` 和 `modules/`。
+
+### 命令行
+
+用户库默认放在 `~/.writing-to-md`，可用 `WTM_RULE_HOME` 或 `--library` 指向 Skill 目录外的独立位置。命令行、工作室、构建脚本和 `flow.py start` 要使用同一个库。`--library` 优先于环境变量。
 
 ```bash
 python scripts/rules.py list
@@ -21,53 +74,70 @@ python scripts/rules.py create events --name "活动记录" --modules text date 
 python scripts/rules.py show events
 ```
 
-如需添加自己的语义模块，先将以下内容分别保存为 `meeting.json` 和 `extra.json`。ID 为小写字母开头，可含小写字母、数字、下划线和短横，最多 32 个字符。text 必须保留。
+`clone` 和 `create` 需要新 ID。规则和模块 ID 以小写字母开头，其余可用小写字母、数字、下划线和连字符，最多 32 个字符。避开 `label`、`ink`、`doubt` 等保留名。每套规则必须含 `text`。
+
+### 示例 · 在会议记录中增加「风险」
+
+将规则源定义保存为 `meeting.json`。`modules` 按顺序列出模块 ID，`overrides` 只覆盖已启用模块的属性，不能替换 ID 和结构类型。
 
 ```json
 {
-  "version": 3, "id": "meeting", "name": "会议记录", "color": "default",
+  "version": 3,
+  "id": "meeting",
+  "name": "会议记录",
+  "color": "default",
   "modules": ["text", "date", "risk"],
-  "overrides": {"date":{"cue":"会议日期，保留原格式。"}}
+  "overrides": {"date": {"cue": "会议日期，保留原格式。"}}
 }
 ```
+
+将新增模块保存为 `extra.json`。最外层用模块 ID 索引，`examples` 里放可以实际渲染的示例块。
 
 ```json
 {
   "risk": {
-    "id":"risk", "name":"风险", "type":"content",
-    "cue":"仅在原稿明确标出风险时使用。",
-    "label":{"mode":"default","value":"风险"},
-    "layout":"template", "template":"**{{label}}**\n\n{{body}}",
-    "examples":[{"risk":"交期可能延后。"}]
+    "id": "risk",
+    "name": "风险",
+    "type": "content",
+    "cue": "仅在原稿明确标出风险时使用。",
+    "label": {"mode": "default", "value": "风险"},
+    "layout": "template",
+    "template": "**{{label}}**\n\n{{body}}",
+    "examples": [{"risk": "交期可能延后。"}]
   }
 }
 ```
 
+以下命令假设两个 JSON 文件在当前目录。`save` 会覆盖用户库里同 ID 的定义，并自动更新相关文档。首次试用可给所有命令指定同一独立测试库。
+
 ```bash
 python scripts/rules.py save meeting.json --modules extra.json
-python scripts/build_rules.py --rule meeting
-python scripts/build_rules.py --all
-python scripts/build_rules.py --check
-python scripts/flow.py start --input "会议.pdf" --work "会议笔记" --rule meeting
+python scripts/build_rules.py --rule meeting --check
+python scripts/flow.py start --input "../会议.pdf" --work "../会议笔记" --rule meeting
 ```
 
-- 自定义库默认在 `~/.writing-to-md`。也可为上述命令、工作室和 start 指定相同的 `--library`，或统一设置 `WTM_RULE_HOME`。保持用户库与技能安装目录分开。
-- 用户库与内置库均按 `modules/ID.json`、`rules/ID/rule.json` 组织。模块引用按列表顺序排列，overrides 允许覆盖识别提示、名称、标签、模板与示例。不能用覆盖修改 ID 和结构类型。
-- 新的语义模块采用 content。复刻一种基础模块时沿用其 type。标签模式有 source、default、hidden、fixed。排版有 plain、bold、heading、quote、alert、template。模板须有一个 `{{body}}`，可有一个 `{{label}}`，不能添加图片、链接或 HTML。标题排版作用于标签，正文章节用 heading 模块。
-- color 的 default 分别对文字和公式着色，markers 保留双层标记，none 输出无色正文。复杂表格与静态流程图的兼容性取决于阅读器。
-- 保存已有用户 ID 会更新定义。工作室和 save 均会校验示例、更新文档。书写原始文件后也可用 build_rules 重新生成。`--check` 只检查，不写文件。变更共享模块后使用 `--all` 覆盖所有引用规则。
-- 项目快照 `rule/rule.json` 已合并各模块与局部设置。创建新项目之后的用户库变化不会回写既有项目。
+### 配置与构建
 
-## 输出目录
-
-| 文件或目录 | 内容 |
+| 配置 | 行为 |
 | --- | --- |
-| `incoming/page-NNN.json` | Agent 提交的数组 |
-| `transcripts/page-NNN.doc.json` | 当前规范页，含协议版本、页码、可选置信度的值和 blocks |
-| `history/` | 版本、退回输入、目视复核登记 |
-| `draft/` | 从当前页重新渲染的 Markdown 和裁图 |
-| `checks/` | 结构报告、疑点及按需产生的对照材料 |
-| `final/` | README.md、note.md、review.md、manifest.json 和 figures/ |
-| `metrics/` | 本地命令耗时及汇总 |
+| `color` | `default` 分别为文字与公式着色，`markers` 保留双层标记，`none` 输出无色正文。原始 JSON 仍保留笔色 |
+| `label.mode` | `source` 沿用原稿，`default` 在省略标签时使用默认值，`hidden` 隐藏，`fixed` 固定显示指定值。显式空标签优先隐藏 |
+| `layout` | `plain`、`bold`、`heading`、`quote`、`alert`、`template`。`heading` 布局影响标签，章节标题使用标题模块 |
+| `template` | 必须有且仅有一个 `{{body}}`，最多一个 `{{label}}`。不支持 HTML、链接、图片。模板需要标签但当前块无标签时直接输出正文 |
 
-成稿按 `<!-- page:N -->` 定位页码。分发时保留相对图片路径。review.md 逐项显示疑点，manifest.json 按 page、path、text 记录疑点，并区分应复核、已登记和未登记的页码。普通问号不会被当成审核条目。
+手改用户库的 `rules/ID/rule.json` 后运行 `python scripts/build_rules.py --rule meeting`。修改共享的 `modules/ID.json` 后运行 `python scripts/build_rules.py --all`。加 `--check` 只检查生成文件是否缺失或过期。构建时会校验引用和示例。
+
+## 文件保存在哪里
+
+| 项目内路径 | 内容 |
+| --- | --- |
+| `project.json`、`rule/` | 项目选项、审核模式及创建时的规则快照 |
+| `input/`、`pages/` | 原稿副本、逐页 PNG 和页码索引 |
+| `incoming/page-NNN.json` | Agent 写入的源数组，提交后不会自动跟随版本恢复或改框 |
+| `transcripts/page-NNN.doc.json` | 当前规范页。程序生成 `version`、`page`、`blocks`、`confidence`，未提供置信度时为 `null` |
+| `history/` | 版本、校验退回记录和目视登记 |
+| `draft/`、`checks/` | 渲染草稿、裁图、检查报告及按需生成的对照材料 |
+| `metrics/` | 本地命令耗时与汇总 |
+| `final/` | 可独立交付的 `README.md`、`note.md`、`review.md`、`manifest.json` 和 `figures/` |
+
+正文使用 `<!-- page:N -->` 定位原稿页码。`manifest.json` 的 `questions` 记录页码、块路径、类型与说明，`visual_review` 记录应复核、已登记和未登记范围。分享前留意原文件名、裁图和疑点说明。需要重新排版或核对时保留完整项目。

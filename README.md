@@ -1,53 +1,90 @@
-# writing-to-md 3.0 · 实验版
+# writing-to-md · 笔记转 Markdown
 
-用能看图的 Agent 阅读笔记，一次提交每页内容。程序负责校验、归档、裁图、着色和生成 Markdown。默认快速审核，疑点单独列在 `review.md`，不改写原稿。
+**把手写笔记、课堂讲义和日记照片转成能搜索、能编辑的 Markdown。** 给能看图的 Agent 一份 PDF、几张照片或一个扫描件目录，它会按原稿顺序转录。你可以在正文里读公式、看插图，在单独的审核报告里查找需要回看原稿的地方。
 
-## 开始使用
+例如，笔记里先写了「结果为 2」，划掉后改成「结果为 3」。正文保留「结果为 3」，报告记录原读法、页码和位置。遇到只有题目、没有解答的页面，Agent 会保留题目，不代写答案。
 
-下载实验包，解压到独立的技能目录，保持 `writing-to-md/SKILL.md` 可见。请保留旧版项目原件。此版只接受 V3 项目和页数组，不自动迁移。单独交付的 Markdown 可以继续阅读。
+> **V3.0 实验版** · 需要支持读图、读写文件和执行命令的 Agent。读图模型由你使用的应用提供。安装脚本只配置本地处理工具。旧版项目请保留原件，V3 不自动迁移旧稿。
 
-| 环境 | 安装 | 后续使用的 Python |
+## 先试一页
+
+已经安装 Skill 的话，把笔记照片和下面这句话一起发给 Agent。
+
+> 用 writing-to-md 按「学习」规则转录这张照片。保留原有公式、颜色和插图，看不清的地方记到审核报告。请把完整的交付目录和正文路径给我。
+
+拿到结果后，从 **`final/README.md`** 打开笔记。`note.md` 是可编辑的正文，`review.md` 列出疑点、警告和登记过目视复核的页码。移动或分享时带上整个 `final/`，避免正文里的图片链接失效。
+
+### 第一次安装
+
+可[下载实验分支 ZIP](https://github.com/Yangyuwuhan/writing-to-md/archive/refs/heads/experiment/writing-rules-v2.zip)，解压后将包含 `SKILL.md` 的目录改名为 `writing-to-md`，放进 Agent 的技能目录。也可以在技能目录中用 Git 安装。
+
+```bash
+git clone --branch experiment/writing-rules-v2 --single-branch https://github.com/Yangyuwuhan/writing-to-md.git writing-to-md
+cd writing-to-md
+```
+
+确认目录结构为 `writing-to-md/SKILL.md`。若应用没有自动发现技能，也可以把 [SKILL.md](SKILL.md) 的本地路径交给 Agent，让它从该目录执行命令。
+
+| 系统 | 安装依赖 | 检查环境 |
 | --- | --- | --- |
-| Windows PowerShell | `.\install.ps1` | `.\.venv\Scripts\python.exe` |
-| macOS / Linux | `bash install.sh` | `.venv/bin/python` |
+| Windows PowerShell | `.\install.ps1` | `.\.venv\Scripts\python.exe scripts/doctor.py` |
+| macOS / Linux | `bash install.sh` | `.venv/bin/python scripts/doctor.py` |
 
-需要 Python 3.10+ 与 Pillow 10.0+。PDF 导入另需 pypdfium2 4.30+。仅有图片时安装命令可加 `-ImagesOnly` 或 `--images-only`。已有合适的解释器也可以运行 `python -m pip install -r requirements.txt`。工作室使用本机浏览器和包内前端依赖，无需安装 Node.js。模型及读图功能由宿主提供。
+- 需要 Python 3.10+ 和 Pillow 10.0+，读取 PDF 另需 pypdfium2 4.30+。安装脚本默认安装两项依赖。只转图片时可用 `.\install.ps1 -ImagesOnly` 或 `bash install.sh --images-only`。
+- 已有可用的 Python 环境时，可用 `python -m pip install -r requirements.txt`。后续命令用同一个解释器运行。
+- 自检会检查环境和关键文件是否存在。再让 Agent 实际读一下[自检图](assets/selftest.png)，确认它能看到图片里的内容。
 
-安装自检只检查 `skill.json` 中 `required_files` 列出的关键文件是否存在。修改脚本、提示词、样式或换行符后可直接运行。只有关键文件的路径或清单范围变化时，才需要编辑这份列表。
+## 从原稿到成稿
 
-Agent 直接按 [SKILL.md](SKILL.md) 操作。下文 `python` 指向已安装依赖的解释器。
-
-```bash
-python scripts/doctor.py
-python scripts/flow.py start --input "笔记.pdf" --work "新项目" --rule study
+```mermaid
+flowchart TD
+    A["PDF 或图片"] --> C["创建项目并分页"]
+    B["内置或自定义规则"] --> C
+    C -->|"页图和 RULE.md"| D["Agent 逐页读图"]
+    D -->|"每页一个 JSON 数组"| E["校验、裁图与排版"]
+    C -->|"规则快照 rule.json"| E
+    E -->|"只重交失败页"| D
+    E -->|"快速审核 · 默认"| F["合并与自动检查"]
+    E -->|"重点或完整审核"| G["目视复核并登记"]
+    G --> F
+    F -->|"还有待复核页"| G
+    F -->|"检查通过"| H["正文、裁图与报告"]
 ```
 
-读取项目的 `rule/RULE.md`，对照 `pages/page-001.png` 等页图，在 `incoming/` 逐页写 `page-001.json` 等文件。
+**模型负责辨读，脚本负责排版。** 创建项目时，程序把原稿拆成页图，保存当前规则的快照。Agent 读一份规则说明就可以开始转录，多页可以分工。程序批量接收页稿并保留修订历史，最后合并各页、检查格式并生成交付包。
 
-```json
-[
-  {"question":"当 $b\\mid a$ 时，称 $b$ 是 $a$ 的一个【【red:因数】】。","label":"例1"},
-  {"solution":["由定义可得","$$a=kb$$"],"ink":"red"},
-  {"text":"结果为 3。","doubt":"原写 2，后改为 3。"}
-]
-```
+### 选哪套规则
 
-```bash
-python scripts/flow.py batch --work "新项目"
-python scripts/flow.py finish --work "新项目" --title "学习笔记"
-```
+| 我的笔记 | 建议规则 | 可以保留的内容 |
+| --- | --- | --- |
+| 课堂笔记、习题和证明 | [学习 `study`](rules/study/GUIDE.md) | 14 个模块，含题目、解答、命题、证明、插图和表格 |
+| 日记、行程、简短会议记录 | [日常 `daily`](rules/daily/GUIDE.md) | 日期、正文、补充。天气、心情、地点等沿用原标签 |
+| 希望增加会议决议、实验步骤或自己的排版 | 自定义 | 复刻已有规则，再按需增减模块或修改模板 |
 
-从 `final/README.md` 打开笔记和报告，分享时保留同级 `figures/`。每次重交自动备份，批量提交逐页独立处理。快速审核允许带疑点交付。自动检查无法证明公式及手写内容全部正确。
+学习规则支持 Markdown 管道表、LaTeX 数学数组、合并单元格的 HTML 表格和静态 Mermaid 流程图。复杂表格可直接裁图。不同阅读器对公式、颜色和流程图的支持有差异，遇到问题可查看[显示与兼容性排查](references/troubleshooting.md)。
 
-## 规则和预览
+### 选哪种审核
 
-| 规则 | 适用范围 | Agent | 用户手册 | 结构约束 |
-| --- | --- | --- | --- | --- |
-| 学习 study | 正文、标题、图表、题解、定义、定理、命题与证明等 14 项 | [RULE](rules/study/RULE.md) | [GUIDE](rules/study/GUIDE.md) | [Schema](rules/study/schema.json) |
-| 日常 daily | 正文、日期与保留原标签的补充 | [RULE](rules/daily/RULE.md) | [GUIDE](rules/daily/GUIDE.md) | [Schema](rules/daily/schema.json) |
+三种模式都检查页数、结构、图片和 Markdown，并汇总疑点。**自动检查通过仍可能有抄错的数字、符号或图中标签。**
 
-Windows 可双击 `Studio.cmd`。也可运行 `python scripts/studio.py --open`，只监听本机。复制内置规则、添加模块，调整原稿识别提示和排版，切换 JSON、Markdown、预览和文档。保存后生成两份文档与 Schema，试排的私人正文不会写入规则。用户库默认位于 `~/.writing-to-md`，已导入项目使用各自快照。
+| 你可以对 Agent 说 | 模式 | 转录后再次对照原稿的范围 |
+| --- | --- | --- |
+| 「直接转录，疑点留给我看」 | `quick` 默认 | 无强制复核，允许带疑点交付 |
+| 「重点检查存疑和裁图的页面」 | `focused` | 有疑点、页级警告或裁图的页 |
+| 「逐页核对原稿后再交付」 | `full` | 全部页面，包括空白页 |
 
-[项目与复核操作](references/operations.md) · [自定义和交付格式](references/output-spec.md) · [测试方法](references/testing.md) · [常见问题](references/troubleshooting.md) · [许可证](LICENSE)
+## 想调整排版时
 
-实验包不含个人笔记、模型输出或私有用户库。
+Windows 可双击 `Studio.cmd`。其他环境用安装了依赖的 Python 运行 `python scripts/studio.py --open`。工作室在本机浏览器中运行，已包含前端依赖，无需安装 Node.js。
+
+1. 选择内置规则，点击「复刻规则」并起一个新 ID。也可以从空白规则开始。
+2. 调整模块、识别提示、标签、颜色或模板。在「JSON」「Markdown」「预览」之间切换，看同一段笔记会如何呈现。
+3. 点击「保存规则」。新项目按新 ID 使用，已有项目继续沿用创建时的快照。
+
+内置规则和模块只读。自定义内容默认存放在 `~/.writing-to-md`。建议保留整个项目以便改稿或恢复版本。对外分享前检查裁图、来源文件名及审核说明中是否有私人信息。
+
+## 继续阅读
+
+- [Agent 操作入口](SKILL.md) · [命令行转录、改框、恢复与拆分合并](references/operations.md)
+- [自定义规则、JSON 示例与输出文件](references/output-spec.md) · [常见问题](references/troubleshooting.md)
+- [回归测试与实际转录评估](references/testing.md) · [许可证](LICENSE)
