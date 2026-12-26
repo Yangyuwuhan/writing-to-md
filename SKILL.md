@@ -15,8 +15,8 @@ description: 把手写或印刷笔记的 PDF、照片、扫描件按原稿转录
 
 在 Skill 根目录执行命令。示例中的 `../原稿` 和 `../笔记项目` 换成实际路径，后续始终使用同一个项目目录。输入和项目分开放置。
 
-- 使用 Python 3.10+。缺依赖时，Windows 运行 `.\install.ps1`，macOS / Linux 运行 `bash install.sh`。下文 `python` 指已安装依赖的解释器，安装脚本创建的路径分别为 `.\.venv\Scripts\python.exe` 和 `.venv/bin/python`。
-- 首次使用运行 `python scripts/doctor.py`，并实际查看[读图自检图](assets/selftest.png)。纯图片任务可忽略 PDF 引擎警告。无法看图时说明限制并保留进度。
+- 使用 Python 3.10+。缺依赖时运行 `python install.py`，只转图片可加 `--images-only`。安装器会自动自检。下文 `python` 指安装成功时打印的解释器，Windows 通常为 `.\.venv\Scripts\python.exe`，macOS / Linux 为 `.venv/bin/python`。
+- 已有环境首次使用时运行 `python scripts/doctor.py`。纯图片任务可忽略 PDF 引擎警告。实际查看[读图自检图](assets/selftest.png)，无法看图时说明限制并保留进度。
 - 优先用用户指定的规则。题解、证明或需要图表时选 `study`，日期与简短生活记录选 `daily`。自定义 ID 可用 `python scripts/rules.py list` 查询。只需创建规则时直接查[规则与模块](references/output-spec.md)。
 
 ```bash

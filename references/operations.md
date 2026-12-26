@@ -2,6 +2,15 @@
 
 从 Skill 根目录运行命令。把 `python` 换成[安装时使用的解释器](../README.md)，把 `../原稿` 和 `../笔记项目` 换成实际路径。以下例子中的页码、版本和裁框都需要按项目替换。
 
+## 安装选项
+
+`python install.py` 会在技能目录中创建或复用 `.venv`，安装 [requirements.txt](../requirements.txt) 中的依赖并执行 `doctor.py`。后续命令用安装完成时打印的 Python 路径。可用 `python install.py --help` 查看选项。
+
+- 只转图片时用 `python install.py --images-only`，只安装 Pillow 10.0+。已装的 PDF 引擎会保留。
+- 已安装 uv 时可加 `--uv`，使用 `uv pip` 安装依赖。默认使用虚拟环境中的 pip。
+- 离线安装前，在与目标环境的操作系统、架构和 Python 版本匹配的联网机器上运行 `python -m pip download --only-binary=:all: -r requirements.txt -d vendor/wheels`。将这个目录复制到目标技能目录下。只要 `vendor/wheels/` 存在，安装器就只从其中查找依赖。
+- 已有独立环境时，可直接使用该解释器运行 `python -m pip install -r requirements.txt` 和 `python scripts/doctor.py`。PDF 需要 pypdfium2 4.30+。
+
 ## 新建项目
 
 ```bash
@@ -71,7 +80,7 @@ python scripts/flow.py review --work "../笔记项目" --checked "2,4"
 
 生成面板和登记是两个动作。快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改对应页图、规则快照后，旧登记会失效。重新核对需要复核的页。新生成的面板只显示本次选页，其他页有效的登记会保留。
 
-本次返回 `released: true` 后交付整个 `final/`。已有 `final/` 时，确需重建才给 `finish` 加 `--force`。成功替换前，旧包会改名为 `final.backup-时间戳`。本次被拦截时不要把旧包当作新结果。
+本次返回 `released: true` 后交付整个 `final/`。已有 `final/` 时，确需重建才给 `finish` 加 `--force`。未指定 `--title` 时会沿用上次的标题。成功替换前，旧包会改名为 `final.backup-时间戳`。本次被拦截时不要把旧包当作新结果。
 
 ## 改框与恢复
 

@@ -64,6 +64,8 @@ D4 的参考稿按左栏、右栏、下方通栏的顺序记录。对照两个�
 
 ## 用参考稿生成 Markdown
 
+想直接看输出，可以打开 [A2](examples/A2.md)、[B3](examples/B3.md)、[C1](examples/C1.md) 或 [D4](examples/D4.md) 的单页成稿。A2 页末绿色总结中的 `f(x₀)` 沿用原图，不补撇号。一次回放所有图片和 PDF，见[自动回放方法](../../references/testing.md#回放模拟笔记)。
+
 在仓库根目录运行以下命令，使用已安装项目依赖的 Python。示例会在仓库外新建项目目录。要试读图识别，直接把原图或 PDF 交给 Agent 即可。
 
 ```bash

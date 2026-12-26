@@ -22,6 +22,26 @@ python tests/smoke.py
 
 工作室的浏览器交互测试另行运行 `node tests/browser.cjs`。它需要 Node.js 能解析 `playwright`，并有可用的 Chromium。用已安装的 Edge 时将 `BROWSER_CHANNEL` 设为 `msedge`，`PYTHON` 可指定虚拟环境解释器。日常转录和打开工作室都不依赖这套测试工具。
 
+## 回放模拟笔记
+
+在技能根目录执行以下命令，`--work` 需要指向技能目录外尚不存在的目录。
+
+```bash
+python tests/replay_notebooks.py --work ../notebook-replay
+```
+
+脚本在单独的规则库中导入声景规则，依次处理 A、B、C、D 组和课堂 PDF，提交仓库中的参考稿，检查各组的首次接收、交付状态、页数、裁图和疑点数，再比较 PDF 与 A 组的正文。复跑时换用新的输出目录。
+
+| 输出目录 | 页数 | 裁图 | 待确认 |
+| --- | ---: | ---: | ---: |
+| `A/final/` | 6 | 2 | 0 |
+| `B/final/` | 8 | 4 | 2 |
+| `C/final/` | 6 | 0 | 5 |
+| `D/final/` | 4 | 1 | 2 |
+| `PDF/final/` | 6 | 2 | 0 |
+
+B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 页。回放使用已有 JSON，只检验本地处理流程。要评估模型辨读能力，先隔离参考稿和成稿，再按下节操作。
+
 ## 修改 Agent 入口后怎么验证
 
 仓库里的 [24 页模拟笔记](../tests/notebooks/README.md)覆盖学习、日常和自定义规则。读图时从 `inputs/` 选原页，转录结束后再查看同组 `reference/` 里的参考稿。

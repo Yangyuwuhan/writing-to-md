@@ -2,37 +2,61 @@
 
 **把手写笔记、课堂讲义和日记照片转成能搜索、能编辑的 Markdown。** 给能看图的 Agent 一份 PDF、几张照片或一个扫描件目录，它会按原稿顺序转录。你可以在正文里读公式、看插图，在单独的审核报告里查找需要回看原稿的地方。
 
-例如，笔记里先写了「结果为 2」，划掉后改成「结果为 3」。正文保留「结果为 3」，报告记录原读法、页码和位置。遇到只有题目、没有解答的页面，Agent 会保留题目，不代写答案。
+> **V3.0** · 需要能读图、读写文件和执行命令的 Agent。识别由你使用的模型完成，安装脚本负责配置本地工具。
 
-> **V3.0 实验版** · 需要支持读图、读写文件和执行命令的 Agent。读图模型由你使用的应用提供。安装脚本只配置本地处理工具。旧版项目请保留原件，V3 不自动迁移旧稿。
+## 看看转录效果
+
+| 原稿 · 导数的定义 | Markdown 预览 |
+| --- | --- |
+| [![导数原稿，含双色推导和切线图](tests/notebooks/inputs/A/2.jpg)](tests/notebooks/inputs/A/2.jpg) | [![排版后的导数笔记](tests/notebooks/examples/A2.png)](tests/notebooks/examples/A2.png) |
+
+原稿最后两道练习没有答案，成稿也只保留题目。尽管上下文在讲导数，参考稿仍照录绿色总结里的 `f(x₀)=2x₀`，没有补上撇号。
+
+下面四份成稿由仓库内的参考 JSON 生成。点击原图可以逐项核对，预览用 Marked 和 KaTeX 排版。实际读图效果取决于模型和原稿质量。
+
+| 原图 | 可以核对的细节 | 参考稿 | 成稿 |
+| --- | --- | --- | --- |
+| [A2 导数的定义](tests/notebooks/inputs/A/2.jpg) | 分式里的红色项、蓝色结果和切线图上的坐标 | [JSON](tests/notebooks/reference/A/page-002.json) | [Markdown](tests/notebooks/examples/A2.md) · [预览](tests/notebooks/examples/A2.png) |
+| [B3 萌发记录](tests/notebooks/inputs/B/9.jpg) | 合并表头，B2 盘被涂掉的数据留空，其他盘的零照录 | [JSON](tests/notebooks/reference/B/page-003.json) | [Markdown](tests/notebooks/examples/B3.md) · [预览](tests/notebooks/examples/B3.png) |
+| [C1 借书日记](tests/notebooks/inputs/C/1.jpg) | 正文保留改后的 15:00，原读法 14:00 写入审核报告 | [JSON](tests/notebooks/reference/C/page-001.json) | [Markdown](tests/notebooks/examples/C1.md) · [预览](tests/notebooks/examples/C1.png) |
+| [D4 剪辑笔记](tests/notebooks/inputs/D/4.jpg) | 自定义声景规则，双栏时间码、点位和待办 | [JSON](tests/notebooks/reference/D/page-004.json) | [Markdown](tests/notebooks/examples/D4.md) · [预览](tests/notebooks/examples/D4.png) |
+
+[浏览 24 页模拟笔记和 6 页 PDF](tests/notebooks/README.md) · [在本地复现这些结果](references/testing.md#回放模拟笔记)
 
 ## 先试一页
 
-已经安装 Skill 的话，把笔记照片和下面这句话一起发给 Agent。也可以先用[带切线图的导数笔记](tests/notebooks/inputs/A/2.jpg)，或从 [24 页模拟笔记与参考转录](tests/notebooks/README.md)里挑一页。
+把笔记照片和下面这句话一起发给已安装本技能的 Agent。
 
-> 用 writing-to-md 按「学习」规则转录这张照片。保留原有公式、颜色和插图，看不清的地方记到审核报告。请把完整的交付目录和正文路径给我。
-
-拿到结果后，从 **`final/README.md`** 打开笔记。`note.md` 是可编辑的正文，`review.md` 列出疑点、警告和登记过目视复核的页码。移动或分享时带上整个 `final/`，避免正文里的图片链接失效。
-
-### 第一次安装
-
-可[下载实验分支 ZIP](https://github.com/Yangyuwuhan/writing-to-md/archive/refs/heads/experiment/writing-rules-v2.zip)，解压后将包含 `SKILL.md` 的目录改名为 `writing-to-md`，放进 Agent 的技能目录。也可以在技能目录中用 Git 安装。
-
-```bash
-git clone --branch experiment/writing-rules-v2 --single-branch https://github.com/Yangyuwuhan/writing-to-md.git writing-to-md
-cd writing-to-md
+```text
+用 writing-to-md 按「学习」规则转录这张照片。保留原有公式、颜色和插图，看不清的地方记到审核报告。请把完整的交付目录和正文路径给我。
 ```
 
-确认目录结构为 `writing-to-md/SKILL.md`。若应用没有自动发现技能，也可以把 [SKILL.md](SKILL.md) 的本地路径交给 Agent，让它从该目录执行命令。
+从 **`final/README.md`** 打开笔记。`note.md` 是可编辑的正文，`review.md` 列出疑点、警告和已登记目视复核的页码。移动或分享时带上整个 `final/`，避免图片链接失效。
 
-| 系统 | 安装依赖 | 检查环境 |
-| --- | --- | --- |
-| Windows PowerShell | `.\install.ps1` | `.\.venv\Scripts\python.exe scripts/doctor.py` |
-| macOS / Linux | `bash install.sh` | `.venv/bin/python scripts/doctor.py` |
+## 安装
 
-- 需要 Python 3.10+ 和 Pillow 10.0+，读取 PDF 另需 pypdfium2 4.30+。安装脚本默认安装两项依赖。只转图片时可用 `.\install.ps1 -ImagesOnly` 或 `bash install.sh --images-only`。
-- 已有可用的 Python 环境时，可用 `python -m pip install -r requirements.txt`。后续命令用同一个解释器运行。
-- 自检会检查环境和关键文件是否存在。再让 Agent 实际读一下[自检图](assets/selftest.png)，确认它能看到图片里的内容。
+在 GitHub 当前分支点击 **Code → Download ZIP**，解压后将包含 `SKILL.md` 的目录改名为 `writing-to-md`，放进 Agent 的技能目录。也可以让 Agent 按下面的说明安装。
+
+```text
+请从我提供的 writing-to-md 仓库分支或压缩包安装完整技能，按当前应用的技能发现机制放置目录。用 Python 3.10 或更高版本运行根目录的 install.py，读出 assets/selftest.png 里的编号，并告诉我安装位置、自检结果和后续使用的解释器路径。
+```
+
+手动安装时，在技能根目录执行以下命令。Windows、macOS 和 Linux 使用同一个安装器。根据系统配置，可将 `python` 换成 `py -3` 或 `python3`。
+
+```bash
+python install.py
+```
+
+安装器创建或复用 `.venv`，安装 Pillow 和 PDF 引擎 pypdfium2，然后自动运行自检。**只处理图片**可用 `python install.py --images-only`。以后要读 PDF，再运行一次完整安装即可。
+
+后文和操作手册中的 `python` 均指安装成功时打印的解释器。无需激活虚拟环境。
+
+| 系统 | 再次自检 |
+| --- | --- |
+| Windows | `.\.venv\Scripts\python.exe scripts/doctor.py` |
+| macOS / Linux | `.venv/bin/python scripts/doctor.py` |
+
+让 Agent 读出[自检图](assets/selftest.png)中的编号，确认它能看到图片。若应用没有自动发现技能，可把 [SKILL.md](SKILL.md) 的本地路径交给 Agent。使用 uv、离线依赖或已有环境时，参见[安装选项](references/operations.md#安装选项)。
 
 ## 从原稿到成稿
 
