@@ -2,7 +2,7 @@
 
 **把手写笔记、课堂讲义和日记照片转成能搜索、能编辑的 Markdown。** 给能看图的 Agent 一份 PDF、几张照片或一个扫描件目录，它会按原稿顺序转录。你可以在正文里读公式、看插图，在单独的审核报告里查找需要回看原稿的地方。
 
-> **V3.0** · 需要能读图、读写文件和执行命令的 Agent。识别由你使用的模型完成，安装脚本负责配置本地工具。
+> **V3.1** · 需要能读图、读写文件和执行命令的 Agent。识别由你使用的模型完成，安装脚本负责配置本地工具。
 
 ## 看看转录效果
 
@@ -10,13 +10,23 @@
 | --- | --- |
 | [![导数原稿，含双色推导和切线图](tests/notebooks/inputs/A/2.jpg)](tests/notebooks/inputs/A/2.jpg) | [![排版后的导数笔记](tests/notebooks/examples/A2.png)](tests/notebooks/examples/A2.png) |
 
-原稿最后两道练习没有答案，成稿也只保留题目。尽管上下文在讲导数，参考稿仍照录绿色总结里的 `f(x₀)=2x₀`，没有补上撇号。
+原稿中，红色箭头从「别把这一项丢了！」指向分子里的 `h²`。转录时，**脚注标号放在完整公式之后**，脚注里写明所指的项和原批注。下面省略了笔色和部分推导，完整结果见 [A2 成稿](tests/notebooks/examples/A2.md)。
 
-下面四份成稿由仓库内的参考 JSON 生成。点击原图可以逐项核对，预览用 Marked 和 KaTeX 排版。实际读图效果取决于模型和原稿质量。
+```markdown
+$$\frac{4h+h^2}{h}$$
+
+[^p2-a1]
+
+[^p2-a1]: $h^2$　别把这一项丢了！
+```
+
+指向文字时，标号紧跟原词，如 `**闭区间**[^p1-a1]`。行内公式写成 `$x=2$[^p1-a2]`。没有明确指向的旁批保留在原处。下划线、荧光笔或方框表示的文字强调统一用 `**加粗**`。详见[箭头旁批与脚注](references/output-spec.md#箭头旁批与脚注)。
+
+下面四份成稿由仓库内的参考 JSON 生成。点击原图可以逐项核对。脚注的显示和跳转取决于阅读器，实际读图效果取决于模型和原稿质量。
 
 | 原图 | 可以核对的细节 | 参考稿 | 成稿 |
 | --- | --- | --- | --- |
-| [A2 导数的定义](tests/notebooks/inputs/A/2.jpg) | 分式里的红色项、蓝色结果和切线图上的坐标 | [JSON](tests/notebooks/reference/A/page-002.json) | [Markdown](tests/notebooks/examples/A2.md) · [预览](tests/notebooks/examples/A2.png) |
+| [A2 导数的定义](tests/notebooks/inputs/A/2.jpg) | 红色项的脚注、切线图的坐标和两道未答练习 | [JSON](tests/notebooks/reference/A/page-002.json) | [Markdown](tests/notebooks/examples/A2.md) · [预览](tests/notebooks/examples/A2.png) |
 | [B3 萌发记录](tests/notebooks/inputs/B/9.jpg) | 合并表头，B2 盘被涂掉的数据留空，其他盘的零照录 | [JSON](tests/notebooks/reference/B/page-003.json) | [Markdown](tests/notebooks/examples/B3.md) · [预览](tests/notebooks/examples/B3.png) |
 | [C1 借书日记](tests/notebooks/inputs/C/1.jpg) | 正文保留改后的 15:00，原读法 14:00 写入审核报告 | [JSON](tests/notebooks/reference/C/page-001.json) | [Markdown](tests/notebooks/examples/C1.md) · [预览](tests/notebooks/examples/C1.png) |
 | [D4 剪辑笔记](tests/notebooks/inputs/D/4.jpg) | 自定义声景规则，双栏时间码、点位和待办 | [JSON](tests/notebooks/reference/D/page-004.json) | [Markdown](tests/notebooks/examples/D4.md) · [预览](tests/notebooks/examples/D4.png) |

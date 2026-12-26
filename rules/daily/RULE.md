@@ -4,6 +4,7 @@
 对象只放一个模块键，可附 label、ink、doubt。text 的值是字符串。语义模块的值可以是字符串或非空子块数组。
 原稿标签与默认相同可省略 label，不同则照录。原稿无标签而模块有默认标签时写 "label":""。
 整块笔色用 ink，局部用【【red:内容】】。可选 red、blue、green、orange、purple、gray、default，default 恢复正文色。
+下划线、荧光笔或方框表示的文字强调统一写成 `**文字**`，公式内部不加 Markdown 星号。
 疑点、涂改与原读法只记在所属块的 doubt 字符串。完全无法辨认时用 `{"text":"","doubt":"位置与说明"}`。普通问号照录，禁用 old 和 `**?**` 占位。
 禁用 math、figure、片段对象与二维数组。
 

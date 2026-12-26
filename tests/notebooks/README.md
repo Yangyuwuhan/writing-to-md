@@ -13,7 +13,7 @@
 | 原页 | 内容 | 可观察的细节 | 参考稿 |
 | --- | --- | --- | --- |
 | [A1](inputs/A/1.jpg) | 整除与余数 | 定义里的局部红字、命题与证明，负数带余除法 | [JSON](reference/A/page-001.json) |
-| [A2](inputs/A/2.jpg) | 导数的定义 | 上下分式、公式内换色，切线图紧挨旁批 | [JSON](reference/A/page-002.json) |
+| [A2](inputs/A/2.jpg) | 导数的定义 | 红箭头指向分子里的 `h²`，标号在公式之外。[查看脚注成稿](examples/A2.md) | [JSON](reference/A/page-002.json) |
 | [A3](inputs/A/3.jpg) | 圆与切线 | 三问共用一张图，切点和直角标记贴近边界 | [JSON](reference/A/page-003.json) |
 | [A4](inputs/A/4.jpg) | 等比数列（上） | 手画表格、错位相减，两行公式上下对齐 | [JSON](reference/A/page-004.json) |
 | [A5](inputs/A/5.jpg) | 等比数列（下） | 跨页续写，红笔段落里换回普通笔色，末尾只写了「解」 | [JSON](reference/A/page-005.json) |

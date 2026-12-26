@@ -16,11 +16,12 @@ sys.dont_write_bytecode = True
 
 import hwlib
 from project import questions_text
-from bundle import entry_text, figure_file, page_bodies, replace_ranges, sha256_file, visible_markdown
+from bundle import (
+    DEFINITION, FOOTNOTE, entry_text, figure_file, footnote_refs, page_bodies,
+    replace_ranges, sha256_file, visible_markdown,
+)
 from finalize import review_text, run_mdcheck
 
-FOOTNOTE = re.compile(r"(?<!\\)\[\^([^\s\[\]]+)\]")
-DEFINITION = re.compile(r"(?m)^ {0,3}\[\^([^\s\[\]]+)\]:")
 PAGE_LIST = re.compile(r"[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*")
 
 
@@ -33,24 +34,17 @@ class Bundle:
     definitions: dict[str, tuple[int, str]]
 
 
-def footnote_definitions(pages: list[str], label: Path) -> dict[str, tuple[int, str]]:
+def footnote_definitions(pages: list[str]) -> dict[str, tuple[int, str]]:
+    """Collect text for cross-page splits after mdcheck has validated all IDs."""
     definitions = {}
     for number, page in enumerate(pages, 1):
         for match in DEFINITION.finditer(visible_markdown(page)):
             name = match[1]
-            if name in definitions:
-                hwlib.fail(f"{label}: duplicate footnote definition [^{name}]")
             first_end = page.find("\n", match.end())
             first_end = first_end if first_end != -1 else len(page)
             continuation = re.match(r"(?:\n(?:[ \t]*\n)*(?: {4}|\t)[^\n]*)*", page[first_end:])
             definitions[name] = (number, page[match.start():first_end + continuation.end()])
     return definitions
-
-
-def footnotes(text: str) -> list[str]:
-    visible = visible_markdown(text)
-    definition_positions = {match.start(1) for match in DEFINITION.finditer(visible)}
-    return [match[1] for match in FOOTNOTE.finditer(visible) if match.start(1) not in definition_positions]
 
 
 def check_markdown(note: Path, figures: Path, page_count: int, scratch: Path) -> tuple[Path, dict]:
@@ -106,11 +100,6 @@ def load_bundle(path: Path, scratch: Path) -> Bundle:
         hwlib.fail(f"{path}: invalid source filenames")
     note = hwlib.read_text(path / "note.md")
     pages = page_bodies(note, count)
-    definitions = footnote_definitions(pages, path)
-    for page in pages:
-        for name in footnotes(page):
-            if name not in definitions:
-                hwlib.fail(f"{path}: missing footnote definition [^{name}]")
     figures = {
         match[1].strip(): figure_file(path, match[1].strip())
         for match in hwlib.IMAGE_RE.finditer(visible_markdown(note))
@@ -119,7 +108,7 @@ def load_bundle(path: Path, scratch: Path) -> Bundle:
     assets = scratch / "assets"
     copy_figures(figures, assets)
     check_markdown(path / "note.md", assets / "figures", count, scratch)
-    return Bundle(path, manifest, pages, figures, definitions)
+    return Bundle(path, manifest, pages, figures, footnote_definitions(pages))
 
 
 def copy_figures(figures: dict[str, Path], output: Path) -> None:
@@ -159,14 +148,14 @@ def selected_bodies(source: Bundle, selected: list[int]) -> list[str]:
     bodies = [source.pages[number - 1] for number in selected]
     included = set(selected)
     added = set()
-    needed = [name for body in bodies for name in footnotes(body)]
+    needed = [name for body in bodies for name in footnote_refs(visible_markdown(body))]
     extras = []
     for name in needed:
         page, definition = source.definitions[name]
         if page not in included and name not in added:
             added.add(name)
             extras.append(definition)
-            needed.extend(footnotes(definition))
+            needed.extend(footnote_refs(visible_markdown(definition)))
     if extras:
         bodies[-1] = "\n\n".join(filter(None, [bodies[-1], *extras]))
     return bodies

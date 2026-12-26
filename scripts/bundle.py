@@ -3,12 +3,17 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import hwlib
 
 PAGE_MARKER = re.compile(r"<!--\s*page:\s*(\d+)\s*-->")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
+FOOTNOTE_ID = r"\[\^([^\s\[\]]+)\]"
+# An odd number of backslashes escapes the opening bracket.
+FOOTNOTE = re.compile(r"(?<!\\)(?:\\\\)*" + FOOTNOTE_ID)
+DEFINITION = re.compile(r"^ {0,3}" + FOOTNOTE_ID + ":", re.M)
 
 
 def sha256_file(path: Path) -> str:
@@ -45,6 +50,28 @@ def visible_markdown(text: str) -> str:
     """Mask code and comments without changing the positions of Markdown tokens."""
     masked = hwlib.mask_code(text, preserve_offsets=True)
     return COMMENT.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), masked)
+
+
+def math_spans(visible: str) -> Iterator[tuple[int, int]]:
+    """Yield complete $ and $$ spans in visible Markdown, including delimiters."""
+    delimiter = ""
+    # Consume escapes in pairs, so \$ is literal but \\ before $ ends a math row.
+    for token in re.finditer(r"\\.|\$+|\n", visible):
+        value = token[0]
+        if value == "\n" and delimiter == "$":
+            delimiter = ""
+        elif value in ("$", "$$"):
+            if value == delimiter:
+                yield start, token.end()
+                delimiter = ""
+            elif not delimiter or value == "$$":
+                start, delimiter = token.start(), value
+
+
+def footnote_refs(visible: str) -> list[str]:
+    """Return references, including nested ones, but not definition labels."""
+    definitions = {match.start(1) for match in DEFINITION.finditer(visible)}
+    return [match[1] for match in FOOTNOTE.finditer(visible) if match.start(1) not in definitions]
 
 
 def page_bodies(text: str, expected: int) -> list[str]:

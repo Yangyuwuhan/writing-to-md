@@ -1,6 +1,6 @@
 {
   "name": "writing-to-md",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "required_files": [
     "SKILL.md",
     "requirements.txt",
@@ -13,6 +13,7 @@
     "scripts/page_schema.py",
     "scripts/project.py",
     "scripts/document.py",
+    "scripts/annotations.py",
     "scripts/styles.py",
     "scripts/table_sources.py",
     "scripts/html_tables.py",

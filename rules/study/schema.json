@@ -289,7 +289,7 @@
         },
         {
           "type": "object",
-          "description": "旁批、提示或解释。",
+          "description": "照录页边或箭头旁的批注、提示或解释。",
           "required": [
             "annotation"
           ],
@@ -312,7 +312,7 @@
             "label": {
               "type": "string",
               "pattern": "^[^\\r\\n]*$",
-              "description": "默认「提示」"
+              "description": "无 target 时默认「提示」。有 target 时照录原标签，省略不补标签。"
             },
             "ink": {
               "enum": [
@@ -328,9 +328,30 @@
             "doubt": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "target": {
+              "type": "string",
+              "pattern": "\\S",
+              "not": {
+                "pattern": "[\\r\\n]"
+              },
+              "description": "同一数组中前一块的原词或数学子式，如 $h^2$。连续多条可指向同一块。"
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "required": [
+              "target"
+            ]
+          },
+          "then": {
+            "properties": {
+              "annotation": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
         },
         {
           "type": "object",

@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
+from bundle import DEFINITION, FOOTNOTE, footnote_refs, math_spans, visible_markdown
 from hwlib import scan_code, strip_prefix
 from table_sources import flowchart, pipe_cells
 from html_tables import PALETTE, SPAN_RE, check_tables  # noqa: E402
@@ -40,13 +41,34 @@ KNOWN_HTML_RE = re.compile(
 CALLOUT_RE = re.compile(r">\s*\[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]")
 
 
-# Mask only complete math spans. A comparison may otherwise look like an
-# opening tag that ends at a greater-than sign in a later formula.
-MATH_SPAN = re.compile(r"(?<![\\$])(?:\$\$(?:(?!\$\$).)+?(?<!\\)\$\$|\$(?!\$)(?:\\\$|[^$\n])+(?<!\\)\$)(?!\$)", re.S)
-
-
 def outside_math(text):
-    return MATH_SPAN.sub(" ", text)
+    # A comparison inside math may otherwise look like an HTML tag.
+    parts, end = [], 0
+    for start, stop in math_spans(text):
+        parts.append(text[end:start])
+        end = stop
+    return " ".join([*parts, text[end:]])
+
+
+def footnote_errors(text: str, errors: list[dict]) -> None:
+    """Check the whole note so references and definitions may span pages."""
+    if "[^" not in text:
+        return
+    visible = visible_markdown(text)
+    for start, end in math_spans(visible):
+        marker = FOOTNOTE.search(visible, start, end)
+        if marker:
+            line = visible.count("\n", 0, marker.start()) + 1
+            errors.append({"code": "footnote-in-math",
+                           "message": f"line {line}: 脚注 [^{marker[1]}] 需放在完整公式外"})
+    definitions = set()
+    for match in DEFINITION.finditer(visible):
+        name = match[1]
+        if name in definitions:
+            errors.append({"code": "footnote-duplicate", "message": f"duplicate footnote definition [^{name}]"})
+        definitions.add(name)
+    for name in sorted(set(footnote_refs(visible)) - definitions):
+        errors.append({"code": "footnote-missing", "message": f"missing footnote definition [^{name}]"})
 
 
 def cell_count(line: str) -> int:
@@ -269,6 +291,7 @@ def main() -> None:
         elif not path.is_file():
             errors.append({"code": "image-not-file", "message": f"image is not a file: {target}"})
 
+    footnote_errors(text, errors)
     table_errors(outside_tables, errors)
     clean_lines = body.split("\n")
     regions = markers or [(0, None)]

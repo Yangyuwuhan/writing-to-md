@@ -24,6 +24,7 @@
       "$$=\\lim_{h\\to0}\\frac{4h+【【red:h^2】】}{h}=\\lim_{h\\to0}(4+h)=【【blue:4】】。$$",
       {
         "annotation": "别把这一项丢了！",
+        "target": "$h^2$",
         "label": "",
         "ink": "red"
       }

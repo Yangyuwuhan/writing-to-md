@@ -29,7 +29,15 @@ def instructions(profile, full=False):
              "对象只放一个模块键，可附 label、ink、doubt。text 的值是字符串。语义模块的值可以是字符串或非空子块数组。",
              "原稿标签与默认相同可省略 label，不同则照录。原稿无标签而模块有默认标签时写 \"label\":\"\"。",
              "整块笔色用 ink，局部用【【red:内容】】。可选 " + "、".join(INK_VALUES) + "，default 恢复正文色。",
+             "下划线、荧光笔或方框表示的文字强调统一写成 `**文字**`，公式内部不加 Markdown 星号。",
              '疑点、涂改与原读法只记在所属块的 doubt 字符串。完全无法辨认时用 `{"text":"","doubt":"位置与说明"}`。普通问号照录，禁用 old 和 `**?**` 占位。']
+    if any(m["id"] == "annotation" for m in profile["modules"]):
+        lines.extend([
+            "箭头旁批紧跟所指块，放在同一数组内。连续多条可指向同一块。target 用一行照录能唯一定位的原词或数学子式，如 `闭区间` 或 `$h^2$`，不带笔色标记。",
+            "带 target 时 annotation 只写字符串，原有标签写入 label，省略不补标签。块公式中的目标也只用一对 `$` 包围。程序自动生成脚注，标号放在公式外。",
+            "普通旁批省略 target。箭头指向不清时也省略 target，把疑点写进 doubt，不猜指向。"])
+        if not full:
+            lines.append('示例 `["在闭区间上连续。",{"annotation":"不能漏！","target":"闭区间"}]`。')
     if "heading" in ids:
         lines.append("heading 用单行字符串，level 可选 2、3、4，默认 2。")
     if "image" in ids or "table" in ids:
@@ -66,15 +74,22 @@ def instructions(profile, full=False):
             " my_copy 创建副本。修改用户库中的模块或规则定义后，用 python scripts/build_rules.py --rule my_copy 重新构建。", ""])
     for m in profile["modules"]:
         key = m["id"]
+        prefix = "无 target 时" if key == "annotation" else ""
         if full:
             lines.extend([f"## {m['name']} · {key}", "", m["cue"],
-                          SHAPES[m["type"]], f"标签{describe(m)}，排版为{LAYOUT[m['layout']]}。", ""])
+                          SHAPES[m["type"]], f"{prefix}标签{describe(m)}，排版为{LAYOUT[m['layout']]}。", ""])
             if m["layout"] == "template":
                 lines.extend(["~~~", m["template"], "~~~", ""])
             lines.extend(["```json", json.dumps(m["examples"], ensure_ascii=False, indent=2), "```", ""])
+            if key == "annotation":
+                lines.extend([
+                    "箭头指向某一项时，脚注保留该项和批注原话。不要把标号插进 LaTeX。", "",
+                    "```json", "[", '  "$$4h+h^2$$",',
+                    '  {"annotation":"别把这一项丢了！","target":"$h^2$","ink":"red"}',
+                    "]", "```", ""])
         else:
             hint = SHAPES[m["type"]] if m["type"] not in ("content", key) else ""
-            lines.append(f"- {key}（{describe(m)}）{m['cue']}{hint}")
+            lines.append(f"- {key}（{prefix}{describe(m)}）{m['cue']}{hint}")
     if not full:
         lines.extend(["", "```json", json.dumps([m["examples"][0] for m in profile["modules"]],
                                                ensure_ascii=False, separators=(",", ":")), "```", ""])
@@ -84,11 +99,12 @@ def instructions(profile, full=False):
 def schema(profile):
     ref = {"$ref": "#/$defs/block"}
     text = {"type": "string", "pattern": r"\S"}
+    line = {**text, "not": {"pattern": "[\\r\\n]"}}
     box = {"type": "array", "minItems": 4, "maxItems": 4,
            "items": {"type": "integer", "minimum": 0, "maximum": 1000}}
     values = {"image": box, "table": {"oneOf": [text, box]},
               "content": {"oneOf": [text, {"type": "array", "minItems": 1, "items": ref}]},
-              "heading": {**text, "not": {"pattern": "[\\r\\n]"}},
+              "heading": line,
               "text": {"anyOf": [text, {"const": ""}]}}
     branches = [text]
     for m in profile["modules"]:
@@ -101,6 +117,10 @@ def schema(profile):
             props["level"] = {"enum": [2, 3, 4]}
         if kind == "text":
             branch.update({"if": {"properties": {key: {"const": ""}}}, "then": {"required": ["doubt"]}})
+        if key == "annotation":
+            props["target"] = {**line, "description": "同一数组中前一块的原词或数学子式，如 $h^2$。连续多条可指向同一块。"}
+            props["label"]["description"] = f"无 target 时{describe(m)}。有 target 时照录原标签，省略不补标签。"
+            branch.update({"if": {"required": ["target"]}, "then": {"properties": {key: text}}})
         branches.append(branch)
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": profile["name"],
             "type": "array", "items": ref, "$defs": {"block": {"oneOf": branches}}}

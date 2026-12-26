@@ -2,7 +2,7 @@
   "id": "annotation",
   "name": "提示",
   "type": "content",
-  "cue": "旁批、提示或解释。",
+  "cue": "照录页边或箭头旁的批注、提示或解释。",
   "label": {
     "mode": "default",
     "value": "提示"

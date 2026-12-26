@@ -20,9 +20,12 @@ def check_repackaging(root: Path, scans: Path) -> None:
     for number, color in enumerate(("black", "red"), 1):
         project = ingest(root, scans, f"源笔记{number}")
         Image.new("RGB", (900, 1200), color).save(project / "pages/page-001.png")
-        write_fragment(project, 1, [f"正文 {number}[^a]。", {"image":[10,20,800,900]}])
-        write_fragment(project, 2, {"text": f"[^a]: 注释 {number}[^b]。\n    续行\n\n[^b]: 补充",
-                                    "doubt":"检查数字"})
+        write_fragment(project, 1, [f"正文 {number}[^a]。", {"image":[10,20,800,900]},
+                                    r"示例 `[^a]` 和 \[^a]。"])
+        write_fragment(project, 2, [
+            {"text": f"[^a]: 注释 {number}[^b]。\n    续行\n\n[^b]: 补充", "doubt":"检查数字"},
+            "取 $x=2$。", {"annotation": f"代入 {number}", "target": "$x=2$", "label": ""},
+        ])
         assemble_and_check(project)
         run("finalize.py", "--work", str(project))
         sources.append(project / "final")
@@ -37,10 +40,16 @@ def check_repackaging(root: Path, scans: Path) -> None:
     check(first.joinpath("note.md").read_bytes() == sources[0].joinpath("note.md").read_bytes(),
           "archiving changed the transcript")
     moved = first.rename(root / "moved")
-    (part, reordered) = package("split", moved, "--part", "1", "单页", "--part", "2,1", "换序", into=library)
+    part, reordered, second_page = package("split", moved, "--part", "1", "单页", "--part", "2,1", "换序",
+                                          "--part", "2", "含批注", into=library)
     body = part.joinpath("note.md").read_text(encoding="utf-8")
     check("[^a]: 注释 1[^b]。" in body and "    续行" in body and "[^b]: 补充" in body,
           "split lost a cross-page or nested footnote definition")
+    check("[^p2-a1]" not in body, "split copied an unrelated arrow footnote")
+    for output in (second_page, reordered):
+        text = (output / "note.md").read_text(encoding="utf-8")
+        check("$x=2$[^p2-a1]。" in text and text.count("[^p2-a1]:") == 1 and "代入 1" in text,
+              "split failed to keep a generated footnote and its definition together")
     check("检查数字" not in part.joinpath("review.md").read_text(encoding="utf-8"),
           "split carried an unrelated review item")
     check("**p1** · `blocks[0]`" in reordered.joinpath("review.md").read_text(encoding="utf-8"),
@@ -50,6 +59,13 @@ def check_repackaging(root: Path, scans: Path) -> None:
     merged, = package("merge", part, sources[1], "--title", "合并", into=library)
     body = merged.joinpath("note.md").read_text(encoding="utf-8")
     check("正文 1[^source-1-a]" in body and "正文 2[^source-2-a]" in body, "footnote names collided")
+    check(body.count(r"示例 `[^a]` 和 \[^a]。") == 2, "merge rewrote a literal footnote")
+    combined, = package("merge", second_page, sources[1], "--title", "同名脚注", into=library)
+    combined_body = (combined / "note.md").read_text(encoding="utf-8")
+    for number in (1, 2):
+        marker = f"[^source-{number}-p2-a1]"
+        check("$x=2$" + marker + "。" in combined_body and combined_body.count(marker + ":") == 1,
+              "merge lost or collided generated footnote IDs")
     check(merged.joinpath(f"figures/source-1/{crop}").read_bytes()
           != merged.joinpath(f"figures/source-2/{crop}").read_bytes(), "same-name images were overwritten")
     meta = json.loads(merged.joinpath("manifest.json").read_text(encoding="utf-8"))

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 
+import annotations as arrows
+from bundle import math_spans, visible_markdown
 import table_sources as ts
 import styles
 
@@ -84,7 +86,9 @@ class Page:
         self.boxes = {}
         self.crop_refs = {}
         self.figure_boxes = set()
-        self.markdown = self.sequence(blocks, "blocks", None, 0)
+        self.notes = arrows.Notes(page, blocks)
+        body = self.sequence(blocks, "blocks", None, 0)
+        self.markdown = "\n\n".join([body, *self.notes.definitions])
         if any((r-l)*(b-t) >= 750000 for l,t,r,b in self.boxes.values()):
             self.warn("裁图覆盖至少四分之三页，请核对是否漏转文字或表格")
         if not self.boxes and re.search(r"如图|见图|如右图|如左图|如上图|如下图", self.markdown):
@@ -97,7 +101,48 @@ class Page:
     def sequence(self, blocks, path, ink, depth):
         require(depth <= 12, path, "块嵌套超过 12 层")
         require(isinstance(blocks, list) and (blocks or depth == 0), path, "需要块数组，空白页用 []")
-        parts = (self.block(item, f"{path}[{n}]", ink, depth) for n, item in enumerate(blocks))
+        parts, inserts = [], {}
+        source = None
+        for n, item in enumerate(blocks):
+            here = f"{path}[{n}]"
+            if not (isinstance(item, dict) and "annotation" in item and "target" in item):
+                rendered = self.block(item, here, ink, depth)
+                parts.append(rendered)
+                anchor = len(parts) - 1
+                source = item
+                if isinstance(item, dict):
+                    key = next(k for k in item if k not in META)
+                    source = item[key] if self.modules[key]["type"] not in ("table", "image") else None
+                continue
+
+            target = string(item["target"], here+".target").strip()
+            string(item["annotation"], here+".annotation", lines=True)
+            spans = list(math_spans(visible_markdown(target)))
+            require("$" not in target or (spans == [(0, len(target))] and not target.startswith("$$")),
+                    here+".target", "数学子式用一对 $ 包围，不能混写正文")
+            require("[^" not in target and "【【" not in target, here+".target", "目标只照录原词或数学子式")
+            self.inline(target, here+".target", None)
+            # Consecutive notes share one sibling, including inside a solution.
+            note = {k: v for k, v in item.items() if k != "target"}
+            note.setdefault("label", "")
+            position = None
+            if isinstance(source, str) and source:
+                plain = styles.render(source, None, "none")
+                position = arrows.locate(rendered, target, plain)
+            if position is None:
+                self.warn(f"{here} 箭头目标「{target}」在前一块无法唯一定位，已保留旁批，请核对原稿")
+                parts.append(self.block(note, here, ink, depth))
+                continue
+            body = self.block(note, here, ink, depth, footnote=True)
+            marker = self.notes.add(target, body)
+            offset, display = position
+            # Match all arrows against the original block. Coalesce notes on
+            # the same formula in source order, then insert from right to left.
+            inserts.setdefault((anchor, offset), "\n\n" if display else "")
+            inserts[anchor, offset] += marker
+        for (index, offset), markers in sorted(inserts.items(), reverse=True):
+            text = parts[index]
+            parts[index] = text[:offset] + markers + text[offset:]
         return "\n\n".join(part for part in parts if part)
 
     def inline(self, value, path, ink, *, math=False):
@@ -153,7 +198,7 @@ class Page:
         self.crop_refs.setdefault(name, []).append(box)
         return f"![图 p{self.page}-{self.counts['image']}](figures/{name})"
 
-    def block(self, item, path, inherited, depth):
+    def block(self, item, path, inherited, depth, *, footnote=False):
         if isinstance(item, str):
             item = {"text": item}
         require(isinstance(item, dict), path, "块须为字符串或单键对象")
@@ -206,6 +251,8 @@ class Page:
                 body = "#" * level + " " + body
             elif kind == "text":
                 body = NUMBER.sub(r"\1\\.", body)
+        if footnote:
+            return (f"**{label}**　" if label else "") + body
         return styles.wrap(module, label, body) if body else ""
 
     def materialize(self, work: Path):

@@ -35,6 +35,30 @@ class RulesTest(unittest.TestCase):
             self.assertEqual([b["required"][0] for b in schema["$defs"]["block"]["oneOf"][1:]], expected.split())
         self.assertEqual(Page([{"supplement": "备忘"}], profile).markdown, "备忘")
 
+    def test_annotation_target_schema(self):
+        study = rb.artifacts(rb.load_rule("study", self.root))
+        daily = rb.artifacts(rb.load_rule("daily", self.root))
+        self.assertIn("target", study["RULE.md"])
+        self.assertNotIn("target", daily["RULE.md"])
+        for guide in (study, daily):
+            self.assertIn("**文字**", guide["RULE.md"])
+        branches = json.loads(study["schema.json"])["$defs"]["block"]["oneOf"][1:]
+        enabled = [b for b in branches if "target" in b["properties"]]
+        self.assertEqual([b["required"] for b in enabled], [["annotation"]])
+        branch = enabled[0]
+        target = branch["properties"]["target"]
+        self.assertEqual(target["type"], "string")
+        self.assertEqual(target["pattern"], r"\S")
+        self.assertEqual(target["not"]["pattern"], r"[\r\n]")
+        self.assertEqual(branch["if"], {"required": ["target"]})
+        self.assertEqual(branch["then"]["properties"]["annotation"]["type"], "string")
+
+    def test_target_can_still_name_a_custom_module(self):
+        item = dict(self.data["modules"]["date"], id="target", examples=[{"target": "目标"}])
+        rule = dict(self.data["rules"]["study"], id="custom", modules=["text", "target", "annotation"])
+        profile = rb.save_rule(rule, {"target": item}, self.root)
+        self.assertIn("目标", Page([{"target": "目标"}], profile).markdown)
+
     def test_validation(self):
         daily = self.data["rules"]["daily"]
         for change in (dict(version=2), dict(id="../custom"), dict(modules=["text", "text"]),
