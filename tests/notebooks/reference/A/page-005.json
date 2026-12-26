@@ -5,7 +5,7 @@
       "$$S_n=【【red:\\frac{a_1(1-q^n)}{1-q}】】=\\frac{a_1(q^n-1)}{q-1}$$",
       "第二个式子把分子、分母同时乘 $-1$。符号要一起变。"
     ],
-    "label": "",
+    "continuation": true,
     "ink": "blue"
   },
   {

@@ -1,6 +1,6 @@
 {
   "name": "writing-to-md",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "required_files": [
     "SKILL.md",
     "requirements.txt",
@@ -20,6 +20,11 @@
     "scripts/crop.py",
     "scripts/crop_review.py",
     "scripts/visual_review.py",
+    "scripts/review_markdown.py",
+    "scripts/review_server.py",
+    "scripts/reader.py",
+    "assets/review.css",
+    "assets/review.js",
     "scripts/revisions.py",
     "scripts/metrics.py",
     "scripts/assemble.py",

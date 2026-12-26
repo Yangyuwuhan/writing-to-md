@@ -13,6 +13,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 import hwlib
+from hwlib import selected
 import rulebook
 import project
 import metrics
@@ -53,21 +54,28 @@ def start(args: argparse.Namespace) -> dict:
     profile = rulebook.load_rule(args.rule, args.library)
     artifacts = rulebook.artifacts(profile)
     options = ["--work", str(work)] if work is not None else []
+    if args.pages is not None:
+        options.extend(["--pages", args.pages])
     result = json.loads(run_step("ingest.py", "--input", str(args.input), *options))
     work = Path(result["project"])
     project.freeze(work, profile, artifacts, args.review_mode, started)
     result.update(format="json", review_mode=args.review_mode, output=str(work / "incoming"),
                   rule=dict(id=profile["id"], name=profile["name"], document=str(work / "rule/RULE.md")))
-    result["page_list"] = [
-        dict(item, image=str(work / hwlib.DIRS["pages"] / f"page-{item['page']:03d}.png"))
-        for item in project_pages(work)
-    ]
+    result.update(context(work))
     result["preflight_warnings"] = doctor["warnings"]
     for warning in doctor["warnings"]:
         print(f"warning: {warning['name']}: {warning['detail']}", file=sys.stderr)
     for warning in result["warnings"]:
         print(f"warning: {warning['kind']}: {warning['message']}", file=sys.stderr)
     return result
+
+
+def context(work, spec=None):
+    index = project_pages(work)
+    numbers = selected(spec, len(index)) if spec is not None else range(1, len(index)+1)
+    return dict(page_list=[project.page_context(work, index[n-1], for_model=True) for n in numbers],
+                instructions="按 images 顺序实际查看所有原图。上一页只用于理解衔接，只转录最后一张到 output_file。",
+                rule_document=str(work / "rule/RULE.md"))
 
 
 def check_confidence(value) -> None:
@@ -104,18 +112,22 @@ def prepare(journal, raw, style, *, confidence=None, figures=None, tables=None):
             counts=result.counts, open_questions=len(result.questions), figures=list(result.boxes), warnings=result.warnings)
 
 
-def submit(work, page, style, raw, *, force=False, restored_from=None, expected=None, **options):
+def submit(work, page, style, raw, *, force=False, restored_from=None, expected=None, item=None, reframe=False, **options):
     journal = Journal(work, page)
     with journal.writing(force) as before:
         if expected is not None and before.get(journal.path.name) != expected:
-            raise ValueError("改框时源稿已变，请重新查看对照")
+            raise ValueError("源稿已变，请重新查看对照")
         try:
             files, result, response = prepare(journal, raw, style, **options)
+            item = item or project_pages(work)[page-1]
+            project.page_context(work, item)
+            project.check_continuation(item, result)
+            response["continuation"] = result.continuation
             result.materialize(work)
         except (ValueError, OSError) as exc:
             location = journal.reject(raw, exc)
             raise ValueError(f"{exc} · 退回记录 {location}") from exc
-        version = journal.commit(before, files, raw, restored_from, reframe=expected is not None)
+        version = journal.commit(before, files, raw, restored_from, reframe=reframe)
     log_page_warnings(page, response["warnings"])
     return dict(response, **version)
 
@@ -140,7 +152,7 @@ def reframe(args, work, style, journal):
     if len({tuple(group[0]) for group in groups}) != len(groups):
         raise ValueError("改框后两图坐标相同，请核对图号")
     response = submit(work, args.page, style, encoded(doc["blocks"]), force=True,
-                      expected=original, confidence=doc["confidence"])
+                      expected=original, reframe=True, confidence=doc["confidence"])
     response["adjusted"] = changed
     try:
         response["comparison"] = visual_review.preview(work, [args.page], style)
@@ -179,16 +191,6 @@ def record_page(args: argparse.Namespace) -> dict:
                   tables=args.tables, confidence=args.confidence)
 
 
-def selected(spec, count):
-    pages = set()
-    for token in spec.split(","):
-        match = re.fullmatch(r"(\d+)(?:-(\d+))?", token.strip())
-        if not match or not 1 <= int(match[1]) <= int(match[2] or match[1]) <= count:
-            raise ValueError(f"页码范围无效 {token}，应为 1 至 {count} 间的页码，例如 1,3-5")
-        pages.update(range(int(match[1]), int(match[2] or match[1])+1))
-    return sorted(pages)
-
-
 def count_map(spec, pages):
     output = {}
     if spec is not None:
@@ -202,7 +204,8 @@ def count_map(spec, pages):
 
 def batch(args):
     work = args.work.expanduser().resolve()
-    count = len(project_pages(work))
+    index = project_pages(work)
+    count = len(index)
     folder = args.dir.expanduser().resolve() if args.dir else work / "incoming"
     if not folder.is_dir() or folder == work / "transcripts":
         raise ValueError("batch 需要 JSON 项目和独立的页数组目录")
@@ -226,9 +229,9 @@ def batch(args):
     for page in pages:
         try:
             raw = (folder / f"page-{page:03d}.json").read_bytes()
-            item = submit(work, page, style, raw, force=args.force,
+            item = submit(work, page, style, raw, force=args.force, item=index[page-1],
                           figures=figures.get(page), tables=tables.get(page))
-            submitted.append({k: item[k] for k in ("page", "revision", "counts", "warnings", "open_questions")})
+            submitted.append({k: item[k] for k in ("page", "revision", "counts", "warnings", "open_questions", "continuation")})
         except (ValueError, OSError) as exc:
             failed.append(dict(page=page, error=str(exc)))
     response = dict(submitted=submitted, failed=failed, history=str(work / "history"))
@@ -244,7 +247,12 @@ def review(args):
     if not pages or invalid:
         raise ValueError(f"请先提交有效页并查看 status，无法复核 {invalid or report['pending']}")
     if args.checked:
+        if args.open or args.serve:
+            raise ValueError("--checked 不与 --open 或 --serve 同用")
         return visual_review.confirm(work, pages)
+    if args.open or args.serve:
+        import review_server
+        return review_server.serve(work, pages, args.open)
     return visual_review.preview(work, pages, project.snapshot(work))
 
 
@@ -293,10 +301,14 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     starting = commands.add_parser("start", help="run preflight and ingest scans")
     starting.add_argument("--input", type=Path, required=True)
+    starting.add_argument("--pages", help="original page numbers to transcribe, e.g. 2-4,7")
     starting.add_argument("--work", type=Path)
     starting.add_argument("--rule", default="study")
     starting.add_argument("--library", type=Path)
     starting.add_argument("--review-mode", choices=project.MODES, default="quick")
+    lookup = commands.add_parser("context", help="list previous and current images for a transcription task")
+    lookup.add_argument("--work", type=Path, required=True)
+    lookup.add_argument("--pages", help="project page numbers, e.g. 1,3-5")
     page = commands.add_parser("page", help="validate and write a page from a UTF-8 file or stdin")
     page.add_argument("--work", type=Path, required=True)
     page.add_argument("--page", type=int, required=True)
@@ -331,6 +343,9 @@ def main() -> None:
     choices = inspect.add_mutually_exclusive_group()
     choices.add_argument("--pages", help="subset to preview, e.g. 1,3-5")
     choices.add_argument("--checked", help="pages actually compared with the original, e.g. 1,3-5")
+    live = inspect.add_mutually_exclusive_group()
+    live.add_argument("--open", action="store_true", help="start interactive review and open a local browser")
+    live.add_argument("--serve", action="store_true", help="serve interactive review on loopback and print its URL")
     progress = commands.add_parser("status", help="report expected, completed and pending pages as JSON")
     progress.add_argument("--work", type=Path, required=True)
     finishing = commands.add_parser("finish", help="assemble and release after validation")
@@ -345,7 +360,9 @@ def main() -> None:
     work = args.work.expanduser().resolve() if args.work else None
     success = False
     try:
-        if args.command == "status":
+        if args.command == "context":
+            result = context(work, args.pages)
+        elif args.command == "status":
             work = args.work.expanduser().resolve()
             try:
                 result = status(work)
@@ -368,7 +385,9 @@ def main() -> None:
     except (OSError, ValueError) as exc:
         hwlib.fail(str(exc))
     finally:
-        if work and args.command not in ("metrics", "status", "history") and (success or args.command != "start"):
+        interactive = args.command == "review" and (args.open or args.serve)
+        if (work and not interactive and args.command not in ("metrics", "status", "history", "context")
+                and (success or args.command != "start")):
             metrics.record(work, args.command, time.perf_counter() - start_time, success)
     print(json.dumps(result, ensure_ascii=False))
     if result.get("failed") or result.get("review_error"):

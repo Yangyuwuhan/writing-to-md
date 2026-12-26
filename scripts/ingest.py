@@ -2,7 +2,7 @@
 """Create a transcription project and turn scans into page images.
 
 Usage:
-    python ingest.py --input <file-or-dir> [--work <project>] [--name <name>] [--root <dir>] [--dpi 300]
+    python ingest.py --input <file-or-dir> [--pages 2-5,8] [--work <project>] [--name <name>] [--root <dir>] [--dpi 300]
 
 Without --work a new project is created next to the current directory, named
 after the input.  If that name already exists, "(1)", "(2)" ... is appended.
@@ -14,6 +14,7 @@ The project layout is:
       project.json
       input/          copied scans
       pages/          page-001.png ... and pages.json
+      pages/context/  preceding pages outside the selection, for reading only
       transcripts/
       draft/figures/
       checks/
@@ -26,6 +27,7 @@ import hashlib
 import json
 import shutil
 import sys
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -85,9 +87,52 @@ def collect_inputs(source: Path) -> tuple[list[Path], int]:
     return files, ignored
 
 
+@contextmanager
+def open_source(src: Path, dpi: int):
+    """Provide a page count and a lazy, one-based reader for a single file."""
+    if src.suffix.lower() == ".pdf":
+        try:
+            import pypdfium2 as pdfium
+        except ImportError:
+            hwlib.fail("pypdfium2 not installed; PDF input needs it: pip install -r requirements.txt")
+        try:
+            document = pdfium.PdfDocument(src)
+        except Exception as exc:
+            hwlib.fail(f"cannot open PDF {src.name} (encrypted or damaged?): {exc}")
+
+        def read_pdf(number):
+            page = document[number - 1]
+            try:
+                return to_rgb(page.render(scale=dpi / 72).to_pil())
+            finally:
+                page.close()
+
+        try:
+            if not len(document):
+                hwlib.fail(f"PDF has no pages: {src.name}")
+            yield len(document), read_pdf
+        except Exception as exc:
+            hwlib.fail(f"cannot render PDF {src.name}: {exc}")
+        finally:
+            document.close()
+    else:
+        from PIL import Image, ImageOps
+
+        try:
+            with Image.open(src) as raw:
+                def read_frame(number):
+                    raw.seek(number - 1)
+                    return to_rgb(ImageOps.exif_transpose(raw.copy()))
+
+                yield getattr(raw, "n_frames", 1), read_frame
+        except Exception as exc:
+            hwlib.fail(f"cannot read image {src.name}: {exc}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="scan file or directory")
+    ap.add_argument("--pages", help="global source pages in natural order, e.g. 2-5,8")
     ap.add_argument("--work", default=None, help="exact project directory (must be new or empty)")
     ap.add_argument("--name", default=None, help="project name when creating automatically")
     ap.add_argument("--root", default=None, help="parent directory for automatic projects (default: cwd)")
@@ -103,6 +148,18 @@ def main() -> None:
     files, ignored = collect_inputs(source)
     if not files:
         hwlib.fail(f"no supported scans in {source}")
+
+    # Validate ranges before creating a project. Counting never rasterizes a PDF.
+    counts = {}
+    selected = None
+    if args.pages is not None:
+        for item in files:
+            with open_source(item, args.dpi) as (count, _):
+                counts[item] = count
+        try:
+            selected = set(hwlib.selected(args.pages, sum(counts.values())))
+        except ValueError as exc:
+            hwlib.fail(f"--pages: {exc}")
 
     if args.work:
         work = Path(args.work).expanduser().resolve()
@@ -131,93 +188,68 @@ def main() -> None:
 
     inbox = work / hwlib.DIRS["input"]
     pages_dir = work / hwlib.DIRS["pages"]
-    copied: list[Path] = []
-    for item in files:
-        destination = inbox / item.name
-        if item.resolve() != destination.resolve():
-            try:
-                shutil.copy2(item, destination)
-            except OSError as exc:
-                hwlib.fail(f"cannot copy {item} to {destination}: {exc}")
-        copied.append(destination)
-
-    from PIL import Image, ImageOps
+    from PIL import Image
 
     meta: list[dict] = []
     warnings: list[dict] = []
     input_records: list[dict] = []
     low_resolution_pages: list[int] = []
 
-    def record(image, source_name: str) -> None:
-        page = len(meta) + 1
+    previous = (None, None, None)
+    source_total = 0
+
+    def record(image, source_name, number, index, include):
+        nonlocal previous
         width, height = image.size
-        if max(width, height) < MIN_LONG_SIDE:
-            low_resolution_pages.append(page)
         if max(width, height) > MAX_SIDE:
             scale = MAX_SIDE / max(width, height)
-            image = image.resize((int(width * scale), int(height * scale)), Image.LANCZOS)
-        out = pages_dir / f"page-{page:03d}.png"
-        image.save(out, "PNG", optimize=True)
-        meta.append(
-            {
-                "page": page,
-                "source": source_name,
-                "width": image.width,
-                "height": image.height,
-                "ink": ink_ratio(image),
-            }
-        )
-
-    for src in copied:
-        input_records.append(
-            {
-                "file": src.name,
-                "size": src.stat().st_size,
-                "sha256": sha256_file(src),
-                "pages": 0,
-            }
-        )
-        first_page = len(meta) + 1
-        if src.suffix.lower() == ".pdf":
-            try:
-                import pypdfium2 as pdfium
-            except ImportError:
-                hwlib.fail("pypdfium2 not installed; PDF input needs it: pip install -r requirements.txt")
-            try:
-                document = pdfium.PdfDocument(src)
-            except Exception as exc:
-                hwlib.fail(f"cannot open PDF {src.name} (encrypted or damaged?): {exc}")
-            if len(document) == 0:
-                document.close()
-                hwlib.fail(f"PDF has no pages: {src.name}")
-            try:
-                for page_index in range(len(document)):
-                    page = document[page_index]
-                    try:
-                        image = page.render(scale=args.dpi / 72).to_pil()
-                    finally:
-                        if hasattr(page, "close"):
-                            page.close()
-                    record(to_rgb(image), src.name)
-            except SystemExit:
-                raise
-            except Exception as exc:
-                hwlib.fail(f"cannot render PDF {src.name}: {exc}")
-            finally:
-                document.close()
+            image = image.resize((max(1, int(width * scale)), max(1, int(height * scale))), Image.LANCZOS)
+        page = len(meta) + 1
+        if include:
+            out = pages_dir / f"page-{page:03d}.png"
         else:
+            out = pages_dir / "context" / f"source-{index:06d}.png"
+            out.parent.mkdir(exist_ok=True)
+        image.save(out, "PNG", optimize=True)
+        if include:
+            if max(width, height) < MIN_LONG_SIDE:
+                low_resolution_pages.append(page)
+            meta.append(dict(page=page, source=source_name, source_page=number, source_index=index,
+                             previous_image=previous[0], previous_source=previous[1], previous_source_page=previous[2],
+                             width=image.width, height=image.height, ink=ink_ratio(image)))
+        previous = (out.relative_to(work).as_posix(), source_name, number)
+
+    for item in files:
+        numbers = None
+        if selected is not None:
+            numbers = [n for n in range(1, counts[item] + 1) if source_total + n in selected]
+            # A file without selected pages can still supply the next file's context.
+            if not numbers and source_total + counts[item] + 1 not in selected:
+                source_total += counts[item]
+                continue
+        selected_file = numbers is None or bool(numbers)
+        src = item
+        if selected_file:
+            src = inbox / item.name
             try:
-                with Image.open(src) as raw:
-                    frame_count = getattr(raw, "n_frames", 1)
-                    for frame_index in range(frame_count):
-                        raw.seek(frame_index)
-                        frame = ImageOps.exif_transpose(raw.copy())
-                        record(to_rgb(frame), src.name)
-            except SystemExit:
-                raise
-            except Exception as exc:
-                hwlib.fail(f"cannot read image {src.name}: {exc}")
-        input_records[-1]["pages"] = len(meta) - first_page + 1
+                shutil.copy2(item, src)
+            except OSError as exc:
+                hwlib.fail(f"cannot copy {item} to {src}: {exc}")
+        with open_source(src, args.dpi) as (count, read):
+            if selected is not None and count != counts[item]:
+                hwlib.fail(f"source page count changed during ingest: {item.name}")
+            if selected_file:
+                entry = dict(file=src.name, size=src.stat().st_size, sha256=sha256_file(src), pages=count)
+                if numbers is not None:
+                    entry.update(pages=len(numbers), source_pages=numbers)
+                input_records.append(entry)
+            for number in range(1, count + 1):
+                index = source_total + number
+                include = selected is None or index in selected
+                if selected is not None and not include and index + 1 not in selected:
+                    continue
+                record(read(number), src.name, number, index, include)
+            source_total += count
 
     near_blank = [item["page"] for item in meta if item["ink"] < 0.01]
     if ignored:
@@ -250,6 +282,7 @@ def main() -> None:
         pages_json,
         {
             "dpi": args.dpi,
+            "source_total": source_total,
             "inputs": input_records,
             "pages": meta,
             "warnings": warnings,
@@ -259,6 +292,7 @@ def main() -> None:
         json.dumps(
             {
                 "project": str(work),
+                "source_total": source_total,
                 "pages": len(meta),
                 "near_blank_pages": near_blank,
                 "low_resolution_pages": low_resolution_pages,

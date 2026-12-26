@@ -37,9 +37,9 @@ async function main() {
       await page.waitForSelector('#origin:text("已保存")')
       await wait()
     }
-    await page.locator('#live-preview .katex').first().waitFor()
-    await page.locator('#live-preview svg .node').first().waitFor({timeout:15000})
-    assert.equal(await page.locator('.katex-error').count(),0)
+    await page.locator('#live-preview pre code:text("flowchart TD")').first().waitFor()
+    assert((await page.innerText('#live-preview')).includes('$x=2$'))
+    assert.equal(await page.locator('[src^="deps/"],[href^="deps/"]').count(),0)
     assert.ok(await page.isDisabled('#save') && await page.isDisabled('#cue'))
     if (process.env.STUDIO_SCREENSHOT) await page.screenshot({path:process.env.STUDIO_SCREENSHOT})
     await page.selectOption('#profiles','daily')
@@ -58,12 +58,22 @@ async function main() {
     await page.fill('#examples-json',JSON.stringify([{risk:'进度 $x^2$'}]))
     await click('single')
     await page.locator('#live-preview strong:text("风险")').waitFor()
-    await page.locator('#live-preview .katex').first().waitFor()
+    assert((await page.innerText('#live-preview')).includes('$x^2$'))
     await tab('json')
     await page.fill('#json-source','[')
     await page.waitForSelector('#diagnostics.error')
+    assert(await page.isDisabled('#open-reader'))
     await page.fill('#json-source','["私密稿"]')
     await wait()
+    const opened = []
+    await page.route('**/open',route=>{
+      opened.push(route.request().postDataJSON())
+      return route.fulfill({json:{opened:true}})
+    })
+    await click('open-reader')
+    await page.locator('output:text("已请求默认阅读器")').waitFor()
+    assert.equal(opened[0].source,'["私密稿"]')
+    assert.equal(opened[0].rule.id,'journal')
     await save()
     for (const name of ['rule.json','schema.json','RULE.md','GUIDE.md']) {
       assert(!fs.readFileSync(path.join(project,'rules','journal',name),'utf8').includes('私密稿'))
@@ -106,7 +116,7 @@ async function main() {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),String(width))
     }
     assert.deepEqual(errors,[])
-    console.log('ok: math, Mermaid, rule creation, module sharing and cloning, docs, privacy, reload, mobile')
+    console.log('ok: lightweight preview, reader request, rules, module sharing and cloning, docs, privacy, reload, mobile')
   } finally {
     if (browser) await browser.close()
     if (server.exitCode === null && !server.signalCode) {

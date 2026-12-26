@@ -55,6 +55,38 @@ class TestPage(unittest.TestCase):
         self.assertEqual(page.markdown, "?\n\na **?**")
         self.invalid({"text": "x", "doubt": ""}, {"text": "x", "doubt": True}, {"text": ""})
 
+    def test_continuation(self):
+        for mode in ("default", "fixed", "hidden"):
+            self.question["label"] = dict(mode=mode, value="题")
+            first = dict(continuation=True, question=["承接上页", "第二行"])
+            page = document.Page([first], self.profile, page=1)
+            self.assertTrue(page.continuation)
+            self.assertEqual(page.markdown, "承接上页\n\n第二行")
+            self.assertEqual(self.md(dict(first, label="续")), "续\n\n承接上页\n\n第二行")
+        self.question["label"]["mode"] = "default"
+        self.assertEqual(self.md(dict(text="本页余文", continuation=True), {"question": "新题"}),
+                         "本页余文\n\n题\n\n新题")
+        self.assertFalse(document.Page([], self.profile).continuation)
+        self.invalid(*(dict(text="x", continuation=value) for value in (False, 1, "true", None)),
+                     dict(question=[first]), dict(heading="题", continuation=True),
+                     dict(image=[0,0,1,1], continuation=True), dict(table=[1,1,3,3], continuation=True))
+        with self.assertRaises(ValueError):
+            self.md("本页第一段", first)
+
+    def test_doubt_box(self):
+        box = [0, 120, 1000, 200]
+        item = dict(doubt_box=box, text="", doubt="字迹模糊")
+        page = document.Page([{"question": ["下文", item]}], self.profile, page=5)
+        self.assertEqual(page.questions, [dict(page=5, kind="doubt", path="blocks[0].question[1]",
+                                               text="字迹模糊", box=box)])
+        self.assertEqual(page.markdown, "下文")
+        self.assertFalse(page.boxes)
+        self.assertFalse(page.figure_boxes)
+        self.invalid(dict(text="x", doubt_box=box),
+                     *(dict(item, doubt_box=v) for v in (
+                         None, "位置", [0,0,2], [True,0,2,3], [0,0,1.5,3], [1,1,1,3],
+                         [1,1,2,1], [0,2,1,1], [-1,0,2,3], [0,0,1001,3])))
+
     def test_layout(self):
         q = dict(question="a\nb", label="题")
         for mode, expected in [("plain", "题\n\na\nb"), ("bold", "**题**\n\na\nb"),

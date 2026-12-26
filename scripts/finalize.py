@@ -199,7 +199,7 @@ def main() -> None:
             "source_note": "note.md",
             "pages": manifest["pages"],
             "fragments": [
-                {"page": item.get("page"), "confidence": item.get("confidence")}
+                {k: item.get(k) for k in ("page", "confidence", "source", "source_page", "source_index", "continuation")}
                 for item in manifest.get("fragments", [])
             ],
             "protocol": 3, "rule": manifest["rule"], "review_mode": visual["mode"],

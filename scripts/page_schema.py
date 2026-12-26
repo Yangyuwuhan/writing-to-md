@@ -26,11 +26,14 @@ def instructions(profile, full=False):
     ids = {m["type"] for m in profile["modules"]}
     lines = ["# " + profile["name"] + (" · 使用指南" if full else " · 转录规则"), "",
              "每页提交一个 JSON 数组，按原稿顺序录入，空白页写 []。普通正文直接写字符串，无匹配模块时回退 text。数学直接写在文本中。",
+             "有上一页时，先看上一页原图，再看当前页。选页或分工的首张也一样。上一页仅供判断衔接，只转录当前页。",
              "对象只放一个模块键，可附 label、ink、doubt。text 的值是字符串。语义模块的值可以是字符串或非空子块数组。",
              "原稿标签与默认相同可省略 label，不同则照录。原稿无标签而模块有默认标签时写 \"label\":\"\"。",
+             '接续上页时，仅在本页顶层第一个正文或语义块加 `"continuation":true`。续写块不补标签，原稿有标签时务必写 label。',
              "整块笔色用 ink，局部用【【red:内容】】。可选 " + "、".join(INK_VALUES) + "，default 恢复正文色。",
              "下划线、荧光笔或方框表示的文字强调统一写成 `**文字**`，公式内部不加 Markdown 星号。",
-             '疑点、涂改与原读法只记在所属块的 doubt 字符串。完全无法辨认时用 `{"text":"","doubt":"位置与说明"}`。普通问号照录，禁用 old 和 `**?**` 占位。']
+             '疑点、涂改与原读法只记在所属块的 doubt 字符串。完全无法辨认时用 `{"text":"","doubt":"位置与说明"}`。普通问号照录，禁用 old 和 `**?**` 占位。',
+             "有 doubt 且能定位时，可在同一块加 doubt_box，按当前整页比例写 [左,上,右,下]，四个整数 0–1000。"]
     if any(m["id"] == "annotation" for m in profile["modules"]):
         lines.extend([
             "箭头旁批紧跟所指块，放在同一数组内。连续多条可指向同一块。target 用一行照录能唯一定位的原词或数学子式，如 `闭区间` 或 `$h^2$`，不带笔色标记。",
@@ -54,6 +57,10 @@ def instructions(profile, full=False):
                       "本规则出稿时" + COLORS[profile["color"]] + "。doubt 留给复核，正文只写可靠内容。",
                       "schema.json 可检查块结构。坐标顺序、表格源码和笔色范围等还需通过实际渲染检查。", ""])
         lines.extend([
+            "## 跨页续写与疑点定位", "",
+            "先比对上页末尾和本页开头。遇到跨页段落、解答或证明，只写本页部分。不要重复上页文字、补写题干或合并两页。无法确认是否续写时用 doubt 说明。",
+            "续写标记只影响首块的标签。若本页写了「续」等标记，用 label 照录。疑点框可选，按当前页左上角为原点，左小于右、上小于下。框只用于定位，不计入正文裁图。", "",
+            "```json", '[{"text":"再取两边的极限。","continuation":true,"doubt":"末字较淡","doubt_box":[340,40,420,95]}]', "```", "",
             "## 文字、笔色与疑点", "",
             "整块和子块都可用 ink。局部标记能包住一句含公式的话，也可仅包住公式中的一个项。局部标记不要相互嵌套。",
             "默认输出使用 HTML span 处理文字，用 LaTeX textcolor 处理公式。default 恢复普通色。若恢复范围处在分式等分组内部，使用黑色以保留公式结构。",
@@ -98,12 +105,13 @@ def instructions(profile, full=False):
 
 def schema(profile):
     ref = {"$ref": "#/$defs/block"}
+    following = {"$ref": "#/$defs/following"}
     text = {"type": "string", "pattern": r"\S"}
     line = {**text, "not": {"pattern": "[\\r\\n]"}}
     box = {"type": "array", "minItems": 4, "maxItems": 4,
            "items": {"type": "integer", "minimum": 0, "maximum": 1000}}
     values = {"image": box, "table": {"oneOf": [text, box]},
-              "content": {"oneOf": [text, {"type": "array", "minItems": 1, "items": ref}]},
+              "content": {"oneOf": [text, {"type": "array", "minItems": 1, "items": following}]},
               "heading": line,
               "text": {"anyOf": [text, {"const": ""}]}}
     branches = [text]
@@ -113,6 +121,11 @@ def schema(profile):
                  "ink": {"enum": list(INK_VALUES)}, "doubt": text}
         branch = {"type": "object", "description": m["cue"], "required": [key],
                   "properties": props, "additionalProperties": False}
+        if key != "doubt_box":
+            props["doubt_box"] = {"$ref": "#/$defs/doubtBox"}
+            branch["dependentRequired"] = {"doubt_box": ["doubt"]}
+        if key != "continuation" and kind in ("content", "text"):
+            props["continuation"] = {"const": True}
         if kind == "heading":
             props["level"] = {"enum": [2, 3, 4]}
         if kind == "text":
@@ -122,5 +135,11 @@ def schema(profile):
             props["label"]["description"] = f"无 target 时{describe(m)}。有 target 时照录原标签，省略不补标签。"
             branch.update({"if": {"required": ["target"]}, "then": {"properties": {key: text}}})
         branches.append(branch)
+    # Only the first top-level block may be a continuation. A custom module
+    # whose ID is "continuation" still accepts its normal non-boolean value.
+    continuation_flag = {"type": "object", "required": ["continuation"],
+                         "properties": {"continuation": {"const": True}}}
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": profile["name"],
-            "type": "array", "items": ref, "$defs": {"block": {"oneOf": branches}}}
+            "type": "array", "prefixItems": [ref], "items": following,
+            "$defs": {"block": {"oneOf": branches}, "following": {**ref, "not": continuation_flag},
+                      "doubtBox": {**box, "description": "当前页疑点区域，按整页比例填写左、上、右、下"}}}

@@ -21,7 +21,26 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 - `--work` 指向新目录或空目录。原件副本放入 `input/`，页图放入 `pages/`。工作目录不要和原稿或 Skill 目录混用。已经有 V3 项目时直接查状态。
 - 按需替换 `--rule study` 或加 `--review-mode focused`、`--review-mode full`。创建时会保存规则和模块快照。后续改用户库不会改变该项目。
 
-**在提交前完成读图。** 打开返回的 `rule.document`，按 `page_list` 看原图，把每页的 JSON 数组写到 `output` 指定的目录。例如 `pages/page-001.png` 对应 `incoming/page-001.json`。`start` 不会代替 Agent 识别文字。格式见[页数组示例](output-spec.md)。
+## 选页与跨页衔接
+
+`start --pages` 使用原稿页号，目录内所有文件按自然顺序连续计页，从 1 开始。选页自动去重并按原稿顺序排列。后续命令都用从 1 重新编号的**项目页号**。
+
+选页时只生成所选页及其上一页的页图。工作目录的 `input/` 仍保留涉及的完整源文件，例如整份 PDF。分享转录结果时只发送 `final/`。
+
+```bash
+python scripts/flow.py start --input "../课堂.pdf" --work "../课堂选页" --pages "2-3,5"
+python scripts/flow.py context --work "../课堂选页" --pages "1,3"
+```
+
+| 项目页 | 依次查看的原稿页 | 只写当前页 |
+| --- | --- | --- |
+| 1 | 1、2 | `incoming/page-001.json` |
+| 2 | 2、3 | `incoming/page-002.json` |
+| 3 | 4、5 | `incoming/page-003.json` |
+
+`start` 返回全部任务，`context` 可重取指定页的任务。处理每页的模型都要读 `rule_document`，按 `page_list` 对应条目的 `images` 顺序实际看图。除原稿首页外，第一张是紧邻的上页，可能超出选页范围。只把最后一张的内容写入 `output_file`。并行时每个模型都要拿到自己的完整条目和规则，分工的首张同样适用。
+
+确认上页未写完时，在当前页首块加 `"continuation":true`。保留原稿已有标签，衔接不清用 `doubt` 记录。见[页稿格式](output-spec.md#续写和疑点定位)及[只转录续写页](../tests/notebooks/README.md#只转录续写页)。
 
 ## 提交和续做
 
@@ -37,6 +56,7 @@ python scripts/flow.py status --work "../笔记项目"
 | 状态字段 | 如何处理 |
 | --- | --- |
 | `completed`、`pending`、`issues` | 顶层 `pending` 是未通过当前页检查的页。结合 `issues` 区分缺稿、缺图和无效稿件 |
+| `continuations` | 首块标记为续写的项目页号 |
 | `ready` | 表示当前项目的页级检查结果。最终格式检查和目视复核要求由 `finish` 确认 |
 | `visual_review.pending` | 当前模式下还需要目视复核并登记的页 |
 | `visual_review.unreviewed` | 所有未登记页。快速审核下非空也可以交付 |
@@ -61,7 +81,7 @@ python scripts/flow.py finish --work "../笔记项目" --title "学习笔记"
 | 模式 | 自动检查通过后，还需核对哪些页 |
 | --- | --- |
 | `quick` 默认 | 无。疑点和警告仍写入报告 |
-| `focused` | 含 `doubt`、页级警告或裁图的页。成稿检查可能再补充需要复核的页 |
+| `focused` | 含 `doubt`、页级警告、裁图或续写标记的页。成稿检查可能再补充需要复核的页 |
 | `full` | 全部页，含空白页 |
 
 可以在 `finish` 临时加 `--review-mode focused` 或 `--review-mode full` 提高等级，不能降级。重试要带上相同的选项，`status` 显示的仍是项目原设定。
@@ -78,9 +98,25 @@ python scripts/flow.py review --work "../笔记项目" --pages "2,4"
 python scripts/flow.py review --work "../笔记项目" --checked "2,4"
 ```
 
-生成面板和登记是两个动作。快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改对应页图、规则快照后，旧登记会失效。重新核对需要复核的页。新生成的面板只显示本次选页，其他页有效的登记会保留。
+快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改当前页图、上一页图、规则快照后，原登记会失效。新面板只显示本次选页，其他页有效的登记会保留。
 
 本次返回 `released: true` 后交付整个 `final/`。已有 `final/` 时，确需重建才给 `finish` 加 `--force`。未指定 `--title` 时会沿用上次的标题。成功替换前，旧包会改名为 `final.backup-时间戳`。本次被拦截时不要把旧包当作新结果。
+
+## 交互校对
+
+`checks/visual-review.html` 是只读快照。需要亲自改字、登记或使用系统阅读器时，在项目所在电脑运行下列命令。可加 `--pages "2,4"` 限定项目页。
+
+```bash
+python scripts/flow.py review --work "../笔记项目" --open
+```
+
+`--open` 启动本机服务并打开浏览器。换成 `--serve` 时，按终端打印的地址自行打开。校对期间保持终端运行，结束时按 Ctrl+C。
+
+1. 展开上一页核对衔接，点击原图放大。有 `doubt_box` 的疑点会显示框选范围和局部图。简易预览支持标题、粗体、引用和普通表格，公式、流程图及复杂表格保留源码。
+2. 点击「用默认阅读器打开」查看选页汇总 `draft/review-pages.md`。这是临时副本，外部编辑不会写回项目。
+3. 对照原稿，在疑点处保存改字或保留原文，解决该项。空正文要先补字。含子块或裁图的疑点如需修改，按[提交和续做](#提交和续做)重交该页。看不清时可以保留疑点。
+4. 每次解决疑点都会保存新版本。重新核对后点击「确认本页已核对」。面板不会回写 `incoming/`，继续修订请从当前规范页的 `blocks` 开始。
+5. 执行 `finish` 生成交付包。已有 `final/` 且确定要重建时加 `--force`。
 
 ## 改框与恢复
 

@@ -17,8 +17,11 @@ from revisions import Journal, now
 
 
 def inputs(work, pages):
+    context = {work / p["previous_image"] for p in project.page_index(work)["pages"]
+               if (p["previous_image"] or "").startswith("pages/context/")}
     return {path.relative_to(work).as_posix(): sha256_file(path)
             for path in [work / "rule/rule.json", work / "pages/pages.json", work / "project.json",
+                         *sorted(context),
                          *(Journal(work, p).path for p in pages),
                          *(work / "pages" / f"page-{p:03d}.png" for p in pages)]}
 
@@ -36,7 +39,8 @@ def previous_title(work):
 
 
 def build(work, title=None, requested=None):
-    expected = range(1, len(project.page_index(work)["pages"]) + 1)
+    index = project.page_index(work)["pages"]
+    expected = range(1, len(index) + 1)
     before = inputs(work, expected)
     status, pages, questions = project.inspect(work, requested)
     if not status["ready"]:
@@ -46,7 +50,10 @@ def build(work, title=None, requested=None):
     for page, (doc, result) in pages.items():
         result.materialize(work)
         parts.append((f"<!-- page:{page} -->\n\n" + result.markdown.strip("\n")).rstrip("\n"))
-        fragments.append(dict(page=page, file=Journal(work, page).path.name, confidence=doc["confidence"]))
+        info = index[page - 1]
+        fragments.append(dict(page=page, file=Journal(work, page).path.name, confidence=doc["confidence"],
+                              source=info["source"], source_page=info.get("source_page"),
+                              source_index=info["source_index"], continuation=result.continuation))
     if inputs(work, pages) != before:
         raise ValueError("生成草稿期间输入发生变化，请重新提交")
     note = draft / "note.md"

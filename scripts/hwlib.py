@@ -232,3 +232,13 @@ def human_bytes(size: int) -> str:
             return f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} GB"
+
+
+def selected(spec, count):
+    pages = set()
+    for token in spec.split(","):
+        match = re.fullmatch(r"(\d+)(?:-(\d+))?", token.strip())
+        if not match or not 1 <= int(match[1]) <= int(match[2] or match[1]) <= count:
+            raise ValueError(f"页码范围无效 {token}，应为 1 至 {count} 间的页码，例如 1,3-5")
+        pages.update(range(int(match[1]), int(match[2] or match[1])+1))
+    return sorted(pages)

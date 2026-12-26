@@ -1,16 +1,38 @@
-"""Local V3 rule studio. Writes only to the user library."""
+"""Local rule studio. External previews live in a private temporary directory."""
 import argparse
 import threading
 import json
 import sys
+import tempfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from subprocess import SubprocessError
 import webbrowser
 
 sys.dont_write_bytecode = True
 
 import hwlib
+import review_markdown
 import rulebook
+
+
+class StudioServer(ThreadingHTTPServer):
+    preview_dir = None
+
+    def open_preview(self, markdown):
+        from reader import open_markdown
+
+        with self.lock:
+            if self.preview_dir is None:
+                self.preview_dir = tempfile.TemporaryDirectory(prefix="wtm-studio-", ignore_cleanup_errors=True)
+            path = Path(self.preview_dir.name) / "preview.md"
+            path.write_text(markdown, encoding="utf-8", newline="\n")
+            open_markdown(path)
+
+    def server_close(self):
+        super().server_close()
+        if self.preview_dir is not None:
+            self.preview_dir.cleanup()
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -49,7 +71,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.headers.get("Origin") != "http://" + self.server.host or
                 self.headers.get_content_type() != "application/json"):
             return self.send_error(403)
-        if self.path not in ("/save", "/render"):
+        if self.path not in ("/save", "/render", "/open"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -68,7 +90,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if changes.keys() & set(rulebook.builtin_ids()[1]):
                     raise ValueError("内置模块为只读")
                 profile = rulebook.resolve(raw, {**modules, **changes})
-            result = dict(profile=profile, artifacts=rulebook.artifacts(profile))
             from document import preview
             source = data.get("source")
             if source is None:
@@ -76,18 +97,23 @@ class Handler(SimpleHTTPRequestHandler):
                 source = json.dumps(samples, ensure_ascii=False, indent=2)
             if not isinstance(source, str):
                 raise ValueError("页面 JSON 必须为字符串")
-            result["source"] = source
+            if self.path == "/open":
+                markdown, _ = preview(source, profile)
+                self.server.open_preview(markdown)
+                return self.reply({"opened": True})
+            result = dict(profile=profile, artifacts=rulebook.artifacts(profile), source=source)
             try:
                 result["markdown"], result["warnings"] = preview(source, profile)
+                result["html"] = review_markdown.render(result["markdown"])
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 result["previewError"] = str(exc)
             self.reply(result)
-        except (ValueError, TypeError, KeyError, OSError, RecursionError, AttributeError, IndexError) as exc:
+        except (ValueError, TypeError, KeyError, OSError, RuntimeError, SubprocessError, AttributeError, IndexError) as exc:
             self.reply({"error": str(exc)}, 400)
 
 
 def create_server(port, library=None):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = StudioServer(("127.0.0.1", port), Handler)
     server.library = library
     server.lock = threading.Lock()
     server.host = f"127.0.0.1:{server.server_port}"

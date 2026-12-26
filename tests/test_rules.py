@@ -59,6 +59,39 @@ class RulesTest(unittest.TestCase):
         profile = rb.save_rule(rule, {"target": item}, self.root)
         self.assertIn("目标", Page([{"target": "目标"}], profile).markdown)
 
+    def test_continuation_and_doubt_schema(self):
+        for key in ("study", "daily"):
+            docs = rb.artifacts(rb.load_rule(key, self.root))
+            self.assertIn("上一页", docs["RULE.md"])
+            schema = json.loads(docs["schema.json"])
+            self.assertEqual(schema["prefixItems"], [{"$ref": "#/$defs/block"}])
+            self.assertEqual(schema["items"], {"$ref": "#/$defs/following"})
+            self.assertEqual(schema["$defs"]["following"]["not"]["required"], ["continuation"])
+            for branch in schema["$defs"]["block"]["oneOf"][1:]:
+                props = branch["properties"]
+                self.assertEqual(props["doubt_box"], {"$ref": "#/$defs/doubtBox"})
+                self.assertEqual(branch["dependentRequired"]["doubt_box"], ["doubt"])
+                if branch["required"][0] in {"image", "table", "heading"}:
+                    self.assertNotIn("continuation", props)
+                else:
+                    self.assertEqual(props["continuation"], {"const": True})
+
+    def test_existing_modules_named_after_metadata(self):
+        custom = {key: dict(self.data["modules"]["date"], id=key, examples=[{key: "正文"}])
+                  for key in ("continuation", "doubt_box")}
+        rule = dict(self.data["rules"]["study"], id="custom", modules=["text", *custom])
+        profile = rb.save_rule(rule, custom, self.root)
+        page = Page([{"text": "开头"}, {"continuation": "内容"}, {"doubt_box": "文字"}], profile)
+        self.assertIn("内容", page.markdown)
+        self.assertIn("文字", page.markdown)
+        self.assertFalse(page.continuation)
+        self.assertFalse(page.questions)
+        box = [1,2,3,4]
+        page = Page([{"doubt_box": "续写", "continuation": True},
+                     {"continuation": "正文", "doubt": "末字", "doubt_box": box}], profile)
+        self.assertTrue(page.continuation)
+        self.assertEqual(page.questions[0]["box"], box)
+
     def test_validation(self):
         daily = self.data["rules"]["daily"]
         for change in (dict(version=2), dict(id="../custom"), dict(modules=["text", "text"]),

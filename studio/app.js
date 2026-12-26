@@ -17,107 +17,6 @@ function button(text, onClick, className = 'quiet') {
 }
 
 const layouts = {plain: '普通段落', bold: '粗体标签', heading: '标题', quote: '引用块', alert: 'NOTE 提示框', template: '自定义模板'}
-function markdownPreview(value) {
-  const root = document.createDocumentFragment()
-  if (!value.trim()) {
-    root.append(element('p', '源稿为空。在「JSON」中输入内容。', 'empty-document'))
-    return root
-  }
-
-  const math = []
-  let token = 'WTMLATEX'
-  while (value.includes(token)) token += 'X'
-  const source = value
-    .replace(/^> \[!NOTE\]\s*$/gm, '> **WTMNOTE**\n>')
-    .replace(/^```mermaid[^\n]*\n[\s\S]*?^```\s*$|\$\$[\s\S]+?\$\$|(?<!\\)\$[^$\n]+?\$/gm, formula => {
-      if (formula.startsWith('```mermaid')) return formula
-      math.push(formula)
-      return token + math.length + 'Z'
-    })
-  const options = {
-    ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'blockquote', 'pre', 'code', 'strong', 'em', 'del', 'hr', 'a', 'ul', 'li', 'ol', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br', 'img', 'input'],
-    ALLOWED_ATTR: ['alt', 'style', 'rowspan', 'colspan', 'class', 'type', 'checked', 'disabled', 'start', 'title'],
-    RETURN_DOM_FRAGMENT: true
-  }
-  const content = DOMPurify.sanitize(marked.parse(source, {gfm: true}), options)
-  for (const item of content.querySelectorAll('[class]')) {
-    if (!item.matches('pre > code.language-mermaid')) item.removeAttribute('class')
-  }
-  for (const item of content.querySelectorAll('[style]')) {
-    const color = item.style.color
-    item.removeAttribute('style')
-    if (color) item.style.color = color
-  }
-  for (const image of content.querySelectorAll('img')) {
-    image.replaceWith(element('em', '〔图片' + (image.alt ? ' · ' + image.alt : '') + '〕'))
-  }
-  for (const input of content.querySelectorAll('input')) {
-    if (input.type !== 'checkbox') input.remove()
-    else input.disabled = true
-  }
-  for (const table of content.querySelectorAll('table')) {
-    const wrap = element('div', '', 'table-wrap')
-    table.replaceWith(wrap)
-    wrap.append(table)
-  }
-  for (const label of content.querySelectorAll('blockquote strong')) {
-    if (label.textContent === 'WTMNOTE') {
-      label.className = 'note-label'
-      label.textContent = 'NOTE'
-    }
-  }
-  const marker = new RegExp(token + '(\\d+)Z', 'g')
-  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
-  const texts = []
-  while (walker.nextNode()) texts.push(walker.currentNode)
-  for (const text of texts) {
-    const parts = text.data.split(marker)
-    if (parts.length === 1) continue
-    const inCode = text.parentElement?.closest('code, pre')
-    const replacement = parts.map((part, index) => {
-      if (index % 2 === 0) return part
-      const formula = math[Number(part) - 1]
-      if (inCode || !formula) return formula ?? part
-      const block = formula.startsWith('$$')
-      const size = block ? 2 : 1
-      const mathNode = element('span', '', block ? 'math-block' : 'math-inline')
-      katex.render(formula.slice(size, -size), mathNode, {displayMode: block, throwOnError: false, trust: false})
-      return mathNode
-    })
-    text.replaceWith(...replacement)
-  }
-  root.append(content)
-  return root
-}
-
-let mermaidReady
-async function renderCharts(serial) {
-  const nodes = document.querySelectorAll('#live-preview pre > code.language-mermaid')
-  if (!nodes.length) return
-  mermaidReady ??= new Promise((resolve,reject) => {
-    const script = document.createElement('script')
-    script.src = 'deps/mermaid.min.js'
-    script.onload = () => resolve(window.mermaid)
-    script.onerror = () => reject(Error('本地 Mermaid 加载失败'))
-    document.head.append(script)
-  })
-  const engine = await mermaidReady
-  if (serial !== requestSerial) return
-  engine.initialize({startOnLoad:false, securityLevel:'strict', htmlLabels:false, suppressErrorRendering:true})
-  for (const [i,node] of nodes.entries()) {
-    const source = node.textContent.trim()
-    if (!/^(flowchart|graph)\s+(TD|TB|BT|RL|LR)\b/i.test(source) || /%%\{|(?:^|;)\s*click\b/im.test(source)) throw Error('只支持静态流程图')
-    for (const [j,target] of [node].entries()) {
-      if (serial !== requestSerial) return
-      const {svg} = await engine.render('chart'+serial+'x'+i+'x'+j,source)
-      if (serial !== requestSerial) return
-      const box = element('div','','table-wrap')
-      box.innerHTML = svg
-      target.parentElement.replaceWith(box)
-    }
-  }
-}
-
 function download(name, value, type = 'text/plain') {
   const link = element('a')
   link.href = URL.createObjectURL(new Blob([value], {type: type + ';charset=utf-8'}))
@@ -134,6 +33,8 @@ const base = id => changes[id] ?? db.modules[id]
 const definition = id => ({...base(id), ...rule.overrides[id]})
 const candidates = () => ({...db.modules, ...changes})
 const payload = () => ({rule, modules:changes})
+const previewPayload = () => ({...payload(), source: sourceMode === 'custom' ? $('json-source').value :
+  sourceMode === 'single' ? pretty(definition(current).examples) : null})
 const dialog = document.querySelector('dialog')
 let notice
 function toast(text) {
@@ -397,17 +298,18 @@ function output() {
   return [tab,result?.artifacts[tab]]
 }
 function showTab(next) {
-  const returning = tab !== 'preview' && next === 'preview'
   tab = next
   for (const node of $('tabs').children) node.classList.toggle('active',node.dataset.tab === next)
   $('live-preview').hidden = next !== 'preview'
+  $('preview-hint').hidden = next !== 'preview'
+  $('open-reader').hidden = !['preview','markdown','json'].includes(next)
+  $('open-reader').disabled = !result?.markdown
   $('json-source').hidden = next !== 'json'
   $('code').hidden = ['preview','json'].includes(next)
   const [name,value] = output()
   $('code').textContent = $('code').hidden ? '' : value ?? ''
   $('download').disabled = value == null
   $('download').title = name
-  if (returning && result?.markdown?.includes('```mermaid')) schedule()
 }
 function schedule() {
   const serial = ++requestSerial
@@ -419,19 +321,17 @@ function schedule() {
   timer = setTimeout(async()=>{
     try {
       if (invalid.size) throw Error('请检查模块示例 JSON · '+[...invalid.keys()].join('、'))
-      const source = sourceMode === 'custom' ? $('json-source').value :
-        sourceMode === 'single' ? pretty(definition(current).examples) : null
-      const response = await api('/render',{...payload(),source})
+      const response = await api('/render',previewPayload())
       if (serial !== requestSerial) return
       result = response
       if (sourceMode !== 'custom') $('json-source').value = result.source
       state()
       showTab(tab)
       if (result.previewError) throw Error(result.previewError)
-      $('live-preview').replaceChildren(markdownPreview(result.markdown))
+      // The server escapes the manuscript and emits a limited set of tags.
+      $('live-preview').innerHTML = result.html || '<p>源稿为空。在「JSON」中输入内容。</p>'
       diagnostics(({custom:'试排稿 · 不随规则保存',single:'当前模块示例',all:'全套模块示例'})[sourceMode] +
         (result.warnings.length ? ' · '+result.warnings.join(' · ') : ' · 已更新'))
-      if (tab === 'preview') await renderCharts(serial)
     } catch (error) {
       if (serial !== requestSerial) return
       if (!result?.markdown) $('live-preview').replaceChildren()
@@ -449,6 +349,14 @@ function sample(mode) {
 $('single').onclick = ()=>sample('single')
 $('examples').onclick = ()=>sample('all')
 $('open-json').onclick = ()=>$('file').click()
+$('open-reader').onclick = async()=>{
+  $('open-reader').disabled = true
+  try {
+    await api('/open',previewPayload())
+    toast('已请求默认阅读器打开临时副本')
+  } catch (error) { toast(error.message+'，也可以下载 Markdown 后自行打开。') }
+  finally { $('open-reader').disabled = !result?.markdown }
+}
 $('file').onchange = async()=>{
   const file = $('file').files[0]
   if (!file) return

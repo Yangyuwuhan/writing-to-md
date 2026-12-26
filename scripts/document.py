@@ -41,6 +41,25 @@ def require(test, path, message):
         raise ValueError(f"{path} · {message}")
 
 
+def module_key(item, path):
+    # Standalone modules named continuation or doubt_box remain valid.
+    keys = set(item) - META
+    if item.get("continuation") is True:
+        keys.remove("continuation")
+    if len(keys) > 1:
+        keys.discard("doubt_box")
+    require("continuation" not in keys or len(keys) == 1, path+".continuation",
+            "续写标记只接受 true，不续写时省略该字段")
+    require(len(keys) == 1, path, "每块只写一个内容键，其他块放入数组")
+    return keys.pop()
+
+
+def check_box(box, path, name):
+    require(isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box)
+            and 0 <= box[0] < box[2] <= 1000 and 0 <= box[1] < box[3] <= 1000,
+            path, f"{name}用 [左,上,右,下]，整数 0–1000")
+
+
 def string(value, path, *, empty=False, lines=False):
     require(isinstance(value, str) and (empty or value.strip()), path, "需要文字")
     require(not CONTROL.search(value), path, "存在控制字符，检查 LaTeX 反斜线是否双写")
@@ -80,6 +99,7 @@ class Page:
         self.page = page
         self.style = profile
         self.modules = {m["id"]: m for m in profile["modules"]}
+        self.continuation = False
         self.warnings = []
         self.questions = []
         self.counts = Counter()
@@ -111,7 +131,7 @@ class Page:
                 anchor = len(parts) - 1
                 source = item
                 if isinstance(item, dict):
-                    key = next(k for k in item if k not in META)
+                    key = module_key(item, here)
                     source = item[key] if self.modules[key]["type"] not in ("table", "image") else None
                 continue
 
@@ -189,9 +209,7 @@ class Page:
         return ts.pipe_table(raw, lambda cell: self.inline(cell, path, ink))
 
     def image(self, box, path):
-        require(isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box)
-                and 0 <= box[0] < box[2] <= 1000 and 0 <= box[1] < box[3] <= 1000,
-                path, "裁图用 [左,上,右,下]，整数 0–1000")
+        check_box(box, path, "裁图")
         digest = hashlib.sha256(str(box).encode()).hexdigest()[:12]
         name = f"page-{self.page:03d}-crop-{digest}.png"
         self.boxes[name] = box
@@ -202,28 +220,38 @@ class Page:
         if isinstance(item, str):
             item = {"text": item}
         require(isinstance(item, dict), path, "块须为字符串或单键对象")
-        keys = set(item) - META
-        require(len(keys) == 1, path, "每块只写一个内容键，其他块放入数组")
-        key = keys.pop()
+        key = module_key(item, path)
         require(key in self.modules and key not in {"old", "figure", "math"}, path, f"未启用或未知模块 {key}")
         module = self.modules[key]
         kind = module["type"]
         require("level" not in item or kind == "heading", path, "仅 heading 可指定 level")
+        continuing = item.get("continuation") is True
+        if continuing:
+            require(path == "blocks[0]" and kind in ("text", "content"), path+".continuation",
+                    "只有页稿数组的第一个块可标记续写，且须为正文或语义块")
+            self.continuation = True
         sub = path+"."+key
         value = item[key]
         ink = color_of(item, path, inherited)
         self.counts[key] += 1
         if key != kind and kind in ("image", "table"):
             self.counts[kind] += 1
+        located = "doubt_box" in item and key != "doubt_box"
+        if located:
+            require("doubt" in item, path+".doubt_box", "疑点框需要同时填写 doubt")
+            check_box(item["doubt_box"], path+".doubt_box", "疑点框")
         if "doubt" in item:
             note = string(item["doubt"], path+".doubt", lines=True)
-            self.questions.append(dict(page=self.page, kind="doubt", text=note, path=path))
+            question = dict(page=self.page, kind="doubt", text=note, path=path)
+            if located:
+                question["box"] = item["doubt_box"]
+            self.questions.append(question)
         original = item.get("label")
+        label = (original or "") if continuing else styles.resolve_label(module, original)
         if "label" in item:
             string(original, path+".label", empty=True)
-            if original and original != styles.resolve_label(module, original):
+            if original and original != label:
                 self.inline(original, path+".label", None)
-        label = styles.resolve_label(module, original)
         if label:
             label = self.inline(NUMBER.sub(r"\1\\.", label), path+".label", ink)
         if kind == "image":

@@ -62,6 +62,26 @@ B 组原图沿用连续拍照的编号，从 `7.jpg` 排到 `14.jpg`。导入后
 
 D4 的参考稿按左栏、右栏、下方通栏的顺序记录。对照两个时间段时也可以逐段成对阅读。
 
+## 只转录续写页
+
+[第 5 页](inputs/A/5.jpg)接续[第 4 页](inputs/A/4.jpg)的等比数列推导。在仓库根目录运行以下命令，使用空的新项目路径。
+
+```bash
+python scripts/flow.py start --input tests/notebooks/classroom.pdf --pages 5 --rule study --work ../notebook-demo/A5
+python scripts/flow.py context --work ../notebook-demo/A5 --pages 1
+```
+
+检查 `page_list` 中唯一的条目。`images` 依次指向原稿第 4、5 页，`output_file` 对应项目第 1 页。让 Agent 实际看这两张图，只转录第 5 页，用 `"continuation":true` 标记首块。末尾单独写的「解」保留，不补答案。
+
+如只想用[参考稿](reference/A/page-005.json)验证程序，接着执行下列命令。`page --file` 将原稿第 5 页的参考稿直接提交为项目第 1 页。
+
+```bash
+python scripts/flow.py page --work ../notebook-demo/A5 --page 1 --file tests/notebooks/reference/A/page-005.json
+python scripts/flow.py finish --work ../notebook-demo/A5
+```
+
+打开 `../notebook-demo/A5/final/note.md`，确认只有一个页锚点，正文从「因此」开始，前面没有重复的「解」。在 `final/manifest.json` 中，`fragments[0]` 的 `page` 为 1、`source_page` 为 5、`continuation` 为 `true`。
+
 ## 用参考稿生成 Markdown
 
 想直接看输出，可以打开 [A2](examples/A2.md)、[B3](examples/B3.md)、[C1](examples/C1.md) 或 [D4](examples/D4.md) 的单页成稿。A2 页末绿色总结中的 `f(x₀)` 沿用原图，不补撇号。一次回放所有图片和 PDF，见[自动回放方法](../../references/testing.md#回放模拟笔记)。

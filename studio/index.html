@@ -6,11 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>写页 · 转录规则工作室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23235546'/%3E%3Ctext x='5' y='24' fill='white' font-size='22'%3E写%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="deps/katex.min.css">
   <link rel="stylesheet" href="style.css">
-  <script defer src="deps/marked.umd.js"></script>
-  <script defer src="deps/purify.min.js"></script>
-  <script defer src="deps/katex.min.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -34,7 +30,7 @@
   </section>
   <article>
     <div class="row tabs" id="tabs">
-      <button data-tab="preview" class="active">预览</button>
+      <button data-tab="preview" class="active">简易预览</button>
       <button data-tab="json">JSON</button>
       <button data-tab="markdown">Markdown</button>
       <button data-tab="RULE.md">Agent 文档</button>
@@ -44,9 +40,11 @@
     <div class="row tools">
       <button id="examples">全套示例</button><button id="single">当前模块</button>
       <button id="open-json">打开 JSON</button><input type="file" accept=".json" hidden id="file">
+      <button id="open-reader" disabled title="用系统默认的 Markdown 应用打开当前试排稿的临时副本">用默认阅读器打开</button>
       <button id="download">下载</button>
     </div>
     <small id="diagnostics" role="status"></small>
+    <small id="preview-hint">公式、流程图和复杂表格保留源码。用默认阅读器打开临时 Markdown 副本可查看实际排版。</small>
     <div id="live-preview"></div>
     <textarea id="json-source" hidden spellcheck="false" aria-label="页面 JSON"></textarea>
     <pre id="code" hidden></pre>

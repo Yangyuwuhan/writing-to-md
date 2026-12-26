@@ -39,13 +39,13 @@ h2{font-size:18px}
 .tabs button{border:0;padding:6px 9px}
 .tabs .active{font-weight:700}
 .tools{margin:14px 0 9px}
-#download{margin-left:auto;color:var(--green)}
-#diagnostics{display:block;background:#f4f8f5;padding:7px 10px;border-radius:6px;margin-bottom:18px}
+#open-reader{margin-left:auto;color:var(--green);font-weight:600}
+#diagnostics{display:block;background:#f4f8f5;padding:7px 10px;border-radius:6px;margin-bottom:8px}
+#preview-hint{display:block;margin:0 0 14px}
 #problem,.danger,#diagnostics.error{color:#a33926}
-#live-preview{font:16px/1.85 Georgia,"Microsoft YaHei",sans-serif;color:#223731;padding:0 4%}
+#live-preview{font:16px/1.85 Georgia,"Microsoft YaHei",sans-serif;color:#223731;padding:0 4%;overflow-x:auto}
 #live-preview h1,#live-preview h2,#live-preview h3,#live-preview h4{margin:1.1em 0 .6em}
 #live-preview p{margin:.65em 0}
-.table-wrap,.math-block{display:block;overflow:auto}
 td,th{border:1px solid var(--border);padding:6px 15px}
 th,blockquote,pre{background:#f5f8f6}
 table{border-collapse:collapse}

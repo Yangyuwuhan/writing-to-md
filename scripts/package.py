@@ -205,8 +205,13 @@ def original_page_files(source: Bundle) -> dict[int, dict]:
         count = item.get("pages")
         if type(count) is not int or not 1 <= count <= len(source.pages) - offset:
             return {}
-        for index in range(1, count + 1):
-            files[offset + index] = {"file": item["file"], "file_sha256": item.get("sha256"), "file_page": index}
+        numbers = item.get("source_pages", list(range(1, count + 1)))
+        if (not isinstance(numbers, list) or len(numbers) != count
+                or any(type(n) is not int or n < 1 for n in numbers)
+                or numbers != sorted(set(numbers))):
+            hwlib.fail("invalid source_pages in original_inputs")
+        for index, number in enumerate(numbers, 1):
+            files[offset + index] = {"file": item["file"], "file_sha256": item.get("sha256"), "file_page": number}
         offset += count
     return files if offset == len(source.pages) else {}
 
@@ -241,7 +246,8 @@ def compose(
                 inputs[key] = known_inputs[key]
             else:
                 inputs.update(known_inputs)
-            fragments.append({"page": page, "confidence": confidence, "origin": origin})
+            fragments.append({"page": page, "confidence": confidence, "origin": origin,
+                              **{k: record[k] for k in ("source", "source_page", "source_index", "continuation") if k in record}})
             questions.extend(dict(q, page=page) for q in source.manifest["questions"] if q["page"] == old_page)
             warnings.extend(dict(w, page=page) for w in source.manifest["warnings"]
                             if w.get("page") == old_page and not w.get("code"))

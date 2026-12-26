@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import studio
@@ -41,6 +42,7 @@ class StudioTest(unittest.TestCase):
         self.request("/config", status=403, Host="invalid")
         self.request("/save", {}, 403, Origin="null")
         self.request("/save", {}, 403, **{"Content-Type": "text/plain"})
+        self.request("/open", {}, 403, Origin="null")
         self.request("/save", {"rule": {}}, 400)
         self.request("/save", {"rule": self.request("/config")["rules"]["daily"]}, 400)
         self.assertFalse(list(self.root.iterdir()))
@@ -52,6 +54,7 @@ class StudioTest(unittest.TestCase):
         payload = {"rule": rule, "source": '["私密稿 $x+1$"]'}
         result = self.request("/render", payload)
         self.assertIn("私密稿", result["markdown"])
+        self.assertIn("<p>私密稿 $x+1$</p>", result["html"])
         self.assertIn("previewError", self.request("/render", dict(payload, source="{}")))
         self.assertFalse(list(self.root.iterdir()))
         self.request("/save", payload)
@@ -60,6 +63,29 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(saved, result["artifacts"][name])
             self.assertNotIn("私密稿", saved)
         self.assertEqual(self.request("/config")["rules"]["demo"], rule)
+
+    @patch("reader.open_markdown")
+    def test_open_uses_only_the_rendered_page(self, launch):
+        rule = self.request("/config")["rules"]["study"]
+        payload = {"rule":rule, "source":'[{"heading":"手写笔记"}]',
+                   "path":str(self.root / "other.md"), "markdown":"错误内容"}
+        rendered = self.request("/render", payload)
+        self.assertIsNone(self.server.preview_dir)
+        self.request("/open", dict(payload, source="{}"), 400)
+        launch.assert_not_called()
+        self.assertTrue(self.request("/open", payload)["opened"])
+        path = launch.call_args.args[0]
+        self.assertEqual(path.name, "preview.md")
+        self.assertEqual(path.parent, Path(self.server.preview_dir.name))
+        self.assertEqual(path.read_text(encoding="utf8"), rendered["markdown"])
+        self.assertFalse(list(self.root.iterdir()))
+        launch.side_effect = RuntimeError("未配置阅读器")
+        error = self.request("/open", dict(payload, source='["第二稿"]'), 400)
+        self.assertIn("未配置阅读器", error["error"])
+        self.assertEqual(path.read_text(encoding="utf8"), "第二稿")
+        self.server.shutdown()
+        self.server.server_close()
+        self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":

@@ -2,8 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "日常",
   "type": "array",
+  "prefixItems": [
+    {
+      "$ref": "#/$defs/block"
+    }
+  ],
   "items": {
-    "$ref": "#/$defs/block"
+    "$ref": "#/$defs/following"
   },
   "$defs": {
     "block": {
@@ -49,9 +54,20 @@
             "doubt": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
             }
           },
           "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          },
           "if": {
             "properties": {
               "text": {
@@ -82,7 +98,7 @@
                   "type": "array",
                   "minItems": 1,
                   "items": {
-                    "$ref": "#/$defs/block"
+                    "$ref": "#/$defs/following"
                   }
                 }
               ]
@@ -106,9 +122,20 @@
             "doubt": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
         },
         {
           "type": "object",
@@ -127,7 +154,7 @@
                   "type": "array",
                   "minItems": 1,
                   "items": {
-                    "$ref": "#/$defs/block"
+                    "$ref": "#/$defs/following"
                   }
                 }
               ]
@@ -151,11 +178,47 @@
             "doubt": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
         }
       ]
+    },
+    "following": {
+      "$ref": "#/$defs/block",
+      "not": {
+        "type": "object",
+        "required": [
+          "continuation"
+        ],
+        "properties": {
+          "continuation": {
+            "const": true
+          }
+        }
+      }
+    },
+    "doubtBox": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "description": "当前页疑点区域，按整页比例填写左、上、右、下"
     }
   }
 }

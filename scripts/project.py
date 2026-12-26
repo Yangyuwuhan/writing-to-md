@@ -57,17 +57,62 @@ def page_index(work):
     pages = data.get("pages") if isinstance(data, dict) else None
     if not isinstance(pages, list) or not pages:
         raise ValueError("页图索引为空或损坏")
+    previous_index = 0
     for number, item in enumerate(pages, 1):
         if not isinstance(item, dict) or type(item.get("page")) is not int or item["page"] != number:
             raise ValueError(f"页图索引不连续，第 {number} 页缺失")
+        position = item.setdefault("source_index", number)
+        if type(position) is not int or position <= previous_index:
+            raise ValueError(f"第 {number} 页原稿页序无效")
+        expected = None
+        if position > 1:
+            expected = (f"pages/page-{number-1:03d}.png" if previous_index == position-1
+                        else f"pages/context/source-{position-1:06d}.png")
+        if item.setdefault("previous_image", expected) != expected:
+            raise ValueError(f"第 {number} 页上一页路径与原稿页序不符")
+        previous_index = position
     return data
+
+
+def verify_png(path, size=None):
+    from PIL import Image
+    try:
+        with Image.open(path) as opened:
+            if opened.format != "PNG" or (size and opened.size != size):
+                raise ValueError("页图格式或分辨率与索引不符")
+            opened.verify()
+    except (OSError, SyntaxError, ValueError) as exc:
+        raise ValueError(f"无法读取页图 {path} · {exc}") from exc
+
+
+def page_context(work, item, *, for_model=False):
+    """Paths for one transcription task, including a read-only look behind it."""
+    work = work.resolve()
+    page = item["page"]
+    current = work / "pages" / f"page-{page:03d}.png"
+    previous = work / item["previous_image"] if item["previous_image"] else None
+    images = [previous, current] if previous else [current]
+    for image in images:
+        if image.resolve() != image or not image.is_file():
+            raise ValueError(f"缺少原稿或上下文页图，或使用了链接：{image}")
+    # Context-only images have no transcript of their own to trigger inspection.
+    if previous and (for_model or previous.parent.name == "context"):
+        verify_png(previous)
+    return dict(item, image=str(current), previous_image=str(previous) if previous else None,
+                images=[str(p) for p in images], output_file=str(work / "incoming" / f"page-{page:03d}.json"))
+
+
+def check_continuation(item, result):
+    if result.continuation and not item["previous_image"]:
+        raise ValueError("原稿首页没有上一页，不能标为续写")
 
 
 def questions_text(questions):
     lines = ["# 待确认", ""]
     for q in questions:
         text = " ".join(q["text"].replace(chr(96), "'").split())
-        lines.append(f"- **p{q['page']}** · {chr(96)}{q['path']}{chr(96)} · {chr(96)}{text}{chr(96)}")
+        location = f" · 原图区域 {q['box']}" if q.get("box") else ""
+        lines.append(f"- **p{q['page']}** · {chr(96)}{q['path']}{chr(96)} · {chr(96)}{text}{chr(96)}{location}")
     return "\n".join(lines if questions else lines + ["（无）"]) + "\n"
 
 
@@ -107,24 +152,23 @@ def inspect(work: Path, requested=None):
             issues.append(dict(code="missing-fragment", page=page, path=str(file)))
             continue
         try:
-            from PIL import Image
             original = index["pages"][page - 1]
-            with Image.open(image) as opened:
-                if opened.format != "PNG" or opened.size != (original.get("width"), original.get("height")):
-                    raise ValueError("页图格式或分辨率与索引不符")
-                opened.verify()
+            page_context(work, original)
+            verify_png(image, (original.get("width"), original.get("height")))
             doc = document.read_page(file, page)
             result = document.Page(doc["blocks"], profile, page)
+            check_continuation(original, result)
             hints = page_warnings(index, page, result, doc)
-            if result.boxes or result.questions or hints:
+            if result.boxes or result.questions or result.continuation or hints:
                 focus.append(page)
             warnings.extend(dict(page=page, message=hint) for hint in hints)
             questions.extend(result.questions)
             fragments[page] = (doc, result)
         except (ValueError, OSError, SyntaxError) as exc:
             issues.append(dict(code="invalid-fragment", page=page, message=str(exc)))
-    visual = visual_review.state(work, list(fragments), mode, focus)
+    visual = visual_review.state(work, list(fragments), mode, focus, index)
     report = dict(project=str(work), expected=pages, format="json", rule=profile["id"],
+                  continuations=[p for p, (_, r) in fragments.items() if r.continuation],
                   counts={p:r.counts for p, (_, r) in fragments.items()},
                   completed=list(fragments), pending=[p for p in pages if p not in fragments],
                   issues=issues, warnings=warnings, ready=not issues, review_mode=mode,

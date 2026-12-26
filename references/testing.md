@@ -20,7 +20,7 @@ python tests/smoke.py
 
 只检查某一规则时可运行 `python scripts/build_rules.py --rule study --check`。默认会加载用户库。如果只想检查随包规则，给构建命令的 `--library` 指定一个独立的空目录。检查安装自检的专项用例可运行 `python tests/test_doctor.py`。
 
-工作室的浏览器交互测试另行运行 `node tests/browser.cjs`。它需要 Node.js 能解析 `playwright`，并有可用的 Chromium。用已安装的 Edge 时将 `BROWSER_CHANNEL` 设为 `msedge`，`PYTHON` 可指定虚拟环境解释器。日常转录和打开工作室都不依赖这套测试工具。
+工作室与逐页校对的浏览器交互测试分别运行 `node tests/browser.cjs` 和 `node tests/review_browser.cjs`。两者需要 Node.js 能解析 `playwright`，并有可用的 Chromium。用已安装的 Edge 时将 `BROWSER_CHANNEL` 设为 `msedge`，`PYTHON` 可指定虚拟环境解释器。测试会模拟系统阅读器的启动。日常转录和打开工作室都不依赖这套测试工具。
 
 ## 回放模拟笔记
 
@@ -52,9 +52,10 @@ B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 �
 | --- | --- |
 | 学习笔记 | 题号和默认标签是否重复，是否补写了空白解答，公式、颜色边界、表格空格与图内标签是否保留 |
 | 箭头旁批 | 检查 A2 的脚注是否在独立公式外，批注是否指明 `h²`。同段多处标号不能错位，目标不明要保留旁批并提示复核 |
+| 选页与续写 | [单独选择 A5](../tests/notebooks/README.md#只转录续写页)，核对模型依次看过 A4、A5，交付包仅含 A5，续写位置不补默认标签 |
 | 日常记录 | 是否选对日期、补充和正文，普通问号是否被误判为疑点 |
 | 涂改和缺字 | 改后的文字进入正文，原读法进入报告。核对句读、同块多个疑点、整行看不清与真正空白页 |
-| 审核与修订 | 快速模式可带疑点交付。重点模式核对存疑、警告和裁图页。完整模式含空白页。修订后旧登记失效 |
+| 审核与修订 | 重点模式覆盖疑点、警告、裁图和续写页。完整模式含空白页。检查疑点放大区域、修订后的新版本、旧登记失效和重新交付 |
 
 检查 `final/note.md`、`final/review.md` 和实际裁图。用 `final/manifest.json` 核对 `released`、`questions`、`visual_review.required`、`checked` 与 `pending`。登记表只能反映记录，验证真实读图还要看宿主的操作记录。
 
@@ -75,7 +76,7 @@ B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 �
 | `rejected_submissions`、`revisions`、`reframes` | 退回次数、每页首个版本之后的版本数、改框版本数。改框已计入版本数 |
 | `doubts` | 当前含 `doubt` 的块数。一个块里写多个疑点仍计一项 |
 | `json_bytes`、`markdown_bytes`、`final_bytes` | 当前规范页总字节数、交付正文字节数、整个交付目录字节数 |
-| `flow_invocations`、`flow_seconds` | 有事件记录的流程命令数和累计耗时，含已记录的失败尝试。`status`、`history`、`metrics` 不计入 |
+| `flow_invocations`、`flow_seconds` | 有事件记录的流程命令数和累计耗时，含已记录的失败尝试。`context`、`status`、`history`、`metrics` 不计入 |
 | `project_elapsed_seconds` | 从项目启动到统计时的经过时间，包含等待 |
 
 模型调用、工具调用、推理时长、token 和费用从宿主单独获取，缺失时标为未提供。流程命令数不能代替模型调用数。测试项目与安装包分开保存，未经授权不公开笔记、裁图或复核材料。
