@@ -54,9 +54,11 @@ def ink_ratio(image) -> float:
 
 def to_rgb(image):
     if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
+        from PIL import Image
+
         rgba = image.convert("RGBA")
-        background = image.__class__.new("RGB", rgba.size, "white")
-        background.paste(rgba, mask=rgba.split()[-1])
+        background = Image.new("RGB", rgba.size, "white")
+        background.paste(rgba, mask=rgba.getchannel("A"))
         return background
     return image.convert("RGB")
 

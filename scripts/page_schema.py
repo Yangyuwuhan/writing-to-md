@@ -100,7 +100,7 @@ def schema(profile):
         if kind == "heading":
             props["level"] = {"enum": [2, 3, 4]}
         if kind == "text":
-            branch.update({"if": {"properties": {"text": {"const": ""}}}, "then": {"required": ["doubt"]}})
+            branch.update({"if": {"properties": {key: {"const": ""}}}, "then": {"required": ["doubt"]}})
         branches.append(branch)
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": profile["name"],
             "type": "array", "items": ref, "$defs": {"block": {"oneOf": branches}}}

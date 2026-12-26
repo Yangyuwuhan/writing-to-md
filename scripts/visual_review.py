@@ -91,8 +91,10 @@ def reminders(text, counts):
         hints.append("逐式读回分子、上下标、正负号和等号两侧，保留原稿错误。")
     if re.search(r"\\infty|∞|\\(?:le|ge|in)\b|[<>≤≥]|端点|区间", re.sub(r"<[^<>]*?>", "", text)):
         hints.append("对照端点、开闭区间及 0、±∞，不要按推导补写。")
-    if set(counts) - {"text", "image", "heading", "table"}:
+    if set(counts) & {"question", "solution", "proof", "theorem", "proposition", "definition", "summary"}:
         hints.append("核对题号、证、解、注和小结，原稿无标签时检查默认标签是否多出。")
+    elif counts.get("date"):
+        hints.append("核对日期、时间和原有标签，留意划掉后改写的数字。")
     if counts.get("table"):
         hints.append("核对表头与空格、公式所在行列、合并范围和箭头。")
     if not text.strip():

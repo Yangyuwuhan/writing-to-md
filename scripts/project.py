@@ -73,8 +73,8 @@ def questions_text(questions):
 
 def page_warnings(index, page, result, doc):
     warnings = list(result.warnings)
-    from mdcheck import math_warnings, scan_code
-    masked, _ = scan_code(result.markdown.splitlines())
+    from mdcheck import math_warnings
+    masked, _ = hwlib.scan_code(result.markdown.splitlines())
     if any(re.match(r"^\s*\d+\.\s", line) for line in masked):
         warnings.append("段首数字和点可能被当作编号列表。")
     warnings.extend(math_warnings("\n".join(masked)))

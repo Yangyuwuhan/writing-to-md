@@ -38,6 +38,29 @@ graph TD; A-->B; click A "https://example.invalid"
         check({"mermaid", "tikz", "grid-table", "nested-span", "html-tag"} <= codes, f"missing forbidden codes: {codes}")
 
 
+def check_pipe_release() -> None:
+    with fixture() as (root, scans):
+        work = ingest(root, scans / "scan-1.png", "公式表格")
+        source = "a|b\n---|---\n$|x|$|a\\|b\n`a|b`|$P(A|B)$"
+        page = work / "incoming/page-001.json"
+        page.write_text(json.dumps([{"table":source}]), encoding="utf-8")
+        run("flow.py", "batch", "--work", work, "--tables", "1=1")
+        result = run("flow.py", "finish", "--work", work)
+        check(json.loads(result.stdout)["released"], "pipe table failed to release")
+        note = (work / "final/note.md").read_text(encoding="utf-8")
+        check(r"$\vert x\vert$|a\|b" in note and r"`a\|b`|$P(A\vert B)$" in note,
+              "pipe table bars were lost or still split cells")
+
+        draft = work / "draft/note.md"
+        raw = "<!-- page:1 -->\n\n" + source + "\n"
+        draft.write_text(raw, encoding="utf-8", newline="\n")
+        run("mdcheck.py", "--work", work)
+        draft.write_text(raw.replace("a\\|b", "a|b"), encoding="utf-8", newline="\n")
+        run("mdcheck.py", "--work", work, expect=1)
+        report = json.loads((work / "checks/mdcheck.json").read_text(encoding="utf-8"))
+        check(any(e["code"] == "table-width" for e in report["errors"]), "missed extra column")
+
+
 def check_html_tables() -> None:
     with fixture() as (root, scans):
         tables = ingest(root, scans, "合并表格")
@@ -88,6 +111,7 @@ def main() -> None:
             f.write('\n<p class="wrong">不允许</p>\n')
         run("mdcheck.py", "--work", work, expect=1)
     check_forbidden_syntax()
+    check_pipe_release()
     check_html_tables()
     print("ok: Markdown and HTML table validation")
 

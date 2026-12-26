@@ -112,11 +112,25 @@ class TestPage(unittest.TestCase):
         self.assertEqual(self.md(original), original)
 
     def test_pipe(self):
-        for table in ("| a | b |\n|:---|----:|\n| - |   |", "a|b\n---|---\n$|x|$|a\\|b",
+        for table in ("| a | b |\n|:---|----:|\n| - |   |", "a|b\n---|---\nx|a\\|b",
                       "a|b\n---|---\n**?**|-"):
             self.assertEqual(self.md(dict(table=table)), table)
         self.invalid(*(dict(table=value) for value in ("a|b\nx|y", "a|b\n---|---\nx|y|z",
                      "a|b\n--|---", "a|b\n---|---\nx", [["a"], ["b"]], {}, [])))
+
+    def test_pipe_math(self):
+        head = "a|b\n---|---\n"
+        for source, expected in [
+            (r"$|x|$|a\|b", r"$\vert x\vert$|a\|b"),
+            (r"$\left|x\right|$|$\|u\|$", r"$\left\vert x\right\vert$|$\Vert u\Vert$"),
+            (r"$P(A|B)$|$\text{a|b}$", r"$P(A\vert B)$|$\text{a\textbar{}b}$"),
+            (r"`a|b`|`c\|d`", r"`a\|b`|`c\|d`"),
+            (r"【【red:$|x|$】】|1", r"$\textcolor{#C00000}{\vert x\vert}$|1"),
+            (r"\$1|x\\", r"\$1|x\\"),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(self.md(dict(table=head + source)), head + expected)
+        self.invalid(dict(table=head + "$|x|$|a|b"))
 
     def test_other_tables(self):
         array = r"\begin{array}{c|c}a&b\\\hline 0&1\end{array}"

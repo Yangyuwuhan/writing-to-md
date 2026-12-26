@@ -14,6 +14,7 @@ import importlib
 import json
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -49,10 +50,9 @@ def check_work(work_value: str | None, checks: list[dict], warnings: list[dict])
         checks.append({"name": "work-writable", "status": "fail", "detail": f"not a directory: {base}", "hint": ""})
         return base
     target = base if base.exists() else base.parent
-    probe = target / ".doctor-probe"
     try:
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
+        with tempfile.NamedTemporaryFile(dir=target, prefix=".doctor-probe-") as probe:
+            probe.write(b"ok")
         checks.append(
             {
                 "name": "work-writable",

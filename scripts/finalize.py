@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -26,25 +27,27 @@ import hwlib
 import project
 import assemble
 import visual_review
-from bundle import entry_text, sha256_file  # noqa: E402
+from bundle import entry_text, figure_file, sha256_file, visible_markdown  # noqa: E402
 
 
-def collect_figures(note: Path) -> list[Path]:
-    """Return referenced figure files, validated against draft/figures."""
-    text = hwlib.read_text(note)
-    targets = hwlib.iter_image_links(text)
-    figures_root = (note.parent / "figures").resolve()
-    files: list[Path] = []
-    for target in targets:
-        if not target.startswith("figures/") or ".." in Path(target).parts:
-            hwlib.fail(f"invalid figure link: {target}")
-        path = (note.parent / target).resolve()
-        if not hwlib.is_within(path, figures_root):
-            hwlib.fail(f"figure escapes draft/figures: {target}")
-        if not path.is_file():
-            hwlib.fail(f"figure not found: {target}")
-        files.append(path)
-    return list(dict.fromkeys(files))
+def collect_figures(note: Path, pages: dict, hashes: dict) -> list[Path]:
+    """Every crop reference must be visible, even when several share a file."""
+    expected = {name: len(refs) for _, page in pages.values() for name, refs in page.crop_refs.items()}
+    if not isinstance(hashes, dict) or hashes.keys() != expected.keys():
+        hwlib.fail("裁图清单与源稿不符，请重新运行 flow.py finish")
+    visible = visible_markdown(hwlib.read_text(note))
+    actual = Counter(match[1].strip() for match in hwlib.IMAGE_RE.finditer(visible))
+    links = {f"figures/{name}": count for name, count in expected.items()}
+    if actual != links:
+        mismatched = sorted(link for link in actual.keys() | links.keys() if actual[link] != links.get(link))
+        hwlib.fail("正文图片引用与源稿不符，请检查代码围栏或排版模板：" + "、".join(mismatched))
+    figures = []
+    for name, digest in hashes.items():
+        path = figure_file(note.parent, f"figures/{name}")
+        if sha256_file(path) != digest:
+            hwlib.fail(f"裁图已变：{name}，请重新运行 flow.py finish")
+        figures.append(path)
+    return figures
 
 
 def run_mdcheck(work: Path, *, quiet: bool = False) -> dict:
@@ -151,10 +154,9 @@ def main() -> None:
     try:
         status, pages, questions = project.inspect(work, manifest["review_mode"])
         if (not status["ready"] or assemble.inputs(work, pages) != manifest["inputs"]
-                or manifest["md_sha256"] != sha256_file(note)
-                or any(sha256_file(draft / "figures" / name) != digest
-                       for name, digest in manifest["figures"].items())):
-            hwlib.fail("源稿、原图、草稿或裁图已变，请重新运行 flow.py finish")
+                or manifest["md_sha256"] != sha256_file(note)):
+            hwlib.fail("源稿、原图或草稿已变，请重新运行 flow.py finish")
+        figures = collect_figures(note, pages, manifest["figures"])
         visual = status["visual_review"]
         warnings = status["warnings"] + report["warnings"]
         if visual["mode"] == "focused":
@@ -169,13 +171,12 @@ def main() -> None:
         hwlib.write_json(manifest_path, manifest)
     except (KeyError, ValueError, OSError) as exc:
         hwlib.fail(f"草稿校验失败 {exc}")
-    figures = collect_figures(note)
     pages_json = work / hwlib.DIRS["pages"] / "pages.json"
     page_data = hwlib.read_json(pages_json, {}) or {}
     original_inputs = page_data.get("inputs", []) if isinstance(page_data, dict) else []
     text = hwlib.read_text(note)
     line_count = len(text.splitlines())
-    digest = sha256_file(note)
+    digest = manifest["md_sha256"]
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     tmp = work / f".final-tmp-{os.getpid()}"
@@ -186,10 +187,10 @@ def main() -> None:
         shutil.copy2(note, tmp / "note.md")
         (tmp / "figures").mkdir()
         for source in figures:
-            relative = source.relative_to((note.parent / "figures").resolve())
-            target = tmp / "figures" / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
+            target = tmp / "figures" / source.name
             shutil.copy2(source, target)
+            if not target.is_file() or sha256_file(target) != manifest["figures"][source.name]:
+                hwlib.fail(f"交付包裁图复制校验失败：{source.name}")
 
         released = bool(report.get("ok"))
         final_manifest = {
@@ -218,10 +219,6 @@ def main() -> None:
 
         if sha256_file(tmp / "note.md") != digest:
             hwlib.fail("copied note.md hash does not match the draft")
-        copied_targets = hwlib.iter_image_links(hwlib.read_text(tmp / "note.md"))
-        for target in copied_targets:
-            if not (tmp / target).is_file():
-                hwlib.fail(f"copied deliverable is missing figure: {target}")
 
         if final.exists():
             backup = work / f"final.backup-{stamp}"

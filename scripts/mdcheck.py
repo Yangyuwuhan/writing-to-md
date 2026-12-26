@@ -19,7 +19,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
-from table_sources import flowchart
+from hwlib import scan_code, strip_prefix
+from table_sources import flowchart, pipe_cells
 from html_tables import PALETTE, SPAN_RE, check_tables  # noqa: E402
 
 RAW_BLACKLIST = [
@@ -27,7 +28,6 @@ RAW_BLACKLIST = [
     "\\write", "\\immediate", "\\catcode", "\\usepackage", "\\documentclass",
     "\\newcommand", "\\renewcommand", "\\def", "\\let", "\\csname", "\\special",
 ]
-CODE_SPAN_RE = re.compile(r"(`+).*?\1")
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 PAGE_LINE_RE = re.compile(r"^\s*<!--\s*page:\s*(\d+)\s*-->\s*$")
 DELIM_RE = re.compile(r"^\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)*\|?$")
@@ -49,65 +49,8 @@ def outside_math(text):
     return MATH_SPAN.sub(" ", text)
 
 
-def strip_prefix(line: str) -> str:
-    return re.sub(r"^\s*(?:>\s*)*", "", line).strip()
-
-
-def trailing_escaped(text: str) -> bool:
-    count = 0
-    for char in reversed(text):
-        if char != "\\":
-            break
-        count += 1
-    return count % 2 == 1
-
-
 def cell_count(line: str) -> int:
-    text = strip_prefix(line)
-    if text.startswith("|"):
-        text = text[1:]
-    if text.endswith("|") and not trailing_escaped(text):
-        text = text[:-1]
-    cells, escaped = 1, False
-    for char in text:
-        if escaped:
-            escaped = False
-        elif char == "\\":
-            escaped = True
-        elif char == "|":
-            cells += 1
-    return cells
-
-
-def scan_code(lines: list[str]) -> tuple[list[str], list[tuple[int, str]]]:
-    """Mask fenced blocks and inline code, retaining line count."""
-    masked: list[str] = []
-    fences: list[tuple[int, str]] = []
-    fence_char = ""
-    fence_len = 0
-    in_fence = False
-    for index, line in enumerate(lines):
-        stripped = strip_prefix(line).lstrip()
-        if in_fence:
-            match = re.match(r"^(`{3,}|~{3,})\s*$", stripped)
-            if match and match.group(1)[0] == fence_char and len(match.group(1)) >= fence_len:
-                in_fence = False
-            masked.append("")
-            continue
-        opening = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
-        if opening:
-            fence_char = opening.group(1)[0]
-            fence_len = len(opening.group(1))
-            fences.append((index, opening.group(2).strip()))
-            in_fence = True
-            masked.append("")
-            continue
-        masked.append(CODE_SPAN_RE.sub("", line))
-    return masked, fences
-
-
-def code_masked(text: str) -> str:
-    return "\n".join(scan_code(text.splitlines())[0])
+    return len(pipe_cells(strip_prefix(line)))
 
 
 def table_errors(lines: list[str], errors: list[dict]) -> None:
@@ -191,20 +134,17 @@ def main() -> None:
 
     lines = text.splitlines()
     masked, fences = scan_code(lines)
-    for index, info in fences:
-        if info and info.split()[0].lower() == "mermaid":
-            opening = re.match(r"(`{3,}|~{3,})", strip_prefix(lines[index]))[0]
-            code = []
-            for line in lines[index+1:]:
-                if re.fullmatch(opening + opening[0] + "*", strip_prefix(line)):
-                    try:
-                        flowchart("\n".join(code).strip())
-                    except ValueError as exc:
-                        errors.append({"code":"mermaid", "message":str(exc)})
-                    break
-                code.append(strip_prefix(line))
-            else:
-                errors.append({"code":"mermaid", "message":"流程图代码块未闭合"})
+    for index, info, end in fences:
+        mermaid = info and info.split()[0].lower() == "mermaid"
+        if end is None:
+            errors.append({"code": "mermaid" if mermaid else "unclosed-fence",
+                           "message": f"line {index + 1}: 代码块未闭合"})
+        elif mermaid:
+            code = "\n".join(strip_prefix(line) for line in lines[index + 1:end])
+            try:
+                flowchart(code.strip())
+            except ValueError as exc:
+                errors.append({"code": "mermaid", "message": str(exc)})
     body = COMMENT_RE.sub(lambda match: "\n" * match[0].count("\n"), "\n".join(masked))
     outside_tables = check_tables(body, lines, errors)
 

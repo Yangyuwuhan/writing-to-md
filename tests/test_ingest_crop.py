@@ -21,6 +21,29 @@ def check_ingest() -> None:
         check(not (project / "pages" / "page-003.png").exists(), "unexpected extra page")
 
 
+def check_transparent_png() -> None:
+    with fixture() as (root, _):
+        source = root / "transparent"
+        source.mkdir()
+        rgba = Image.new("RGBA", (3, 1))
+        rgba.putdata([(0, 0, 0, 0), (0, 0, 0, 128), (80, 30, 10, 255)])
+        rgba.save(source / "1.png")
+        gray = Image.new("LA", (3, 1))
+        gray.putdata([(0, 0), (0, 128), (80, 255)])
+        gray.save(source / "2.png")
+        palette = Image.new("P", (3, 1))
+        palette.putpalette([0, 0, 0, 0, 0, 0, 80, 30, 10])
+        palette.putdata([0, 1, 2])
+        palette.save(source / "3.png", transparency=bytes([0, 128, 255]))
+
+        project = ingest(root, source, "white background")
+        for i, ink in enumerate([(80, 30, 10), (80, 80, 80), (80, 30, 10)], 1):
+            with Image.open(project / "pages" / f"page-{i:03d}.png") as page:
+                check(page.mode == "RGB", f"page {i} still has transparency")
+                check([page.getpixel((x, 0)) for x in range(3)] == [(255, 255, 255), (127, 127, 127), ink],
+                      f"page {i} did not composite transparency on white")
+
+
 def check_pdf_ingest() -> None:
     with fixture() as (root, scans):
         source = root / "two pages.pdf"
@@ -72,6 +95,7 @@ def check_crop() -> None:
 
 def main() -> None:
     check_ingest()
+    check_transparent_png()
     check_pdf_ingest()
     check_crop()
     print("ok: Scan ingest and cropping")

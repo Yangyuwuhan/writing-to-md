@@ -1,8 +1,11 @@
 """End to end checks against real CLI, archived files, visual signatures and frozen rules."""
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import json
+import shutil
 import sys
 import unittest
 
@@ -11,6 +14,7 @@ from smoke_support import SKILL, run
 
 sys.path.insert(0, str(SKILL / "scripts"))
 import flow
+import finalize
 import project
 import rulebook
 from revisions import Journal, encoded
@@ -54,7 +58,7 @@ class Workflow(unittest.TestCase):
     def test_quick_and_elevation(self):
         response = self.basic()
         self.assertNotIn("review", response)
-        quick = self.cmd("finish")
+        quick = self.cmd("finish", "--title", "课堂笔记")
         self.assertFalse((self.work / "checks/visual-review.html").exists())
         self.assertEqual(quick["visual_review"], dict(mode="quick", required=[], checked=[], pending=[],
                                                        unreviewed=[1,2,3,4]))
@@ -73,6 +77,54 @@ class Workflow(unittest.TestCase):
         self.cmd("review","--checked","1-4")
         self.assertEqual(self.cmd("finish","--force","--review-mode","full")["visual_review"]["checked"], [1,2,3,4])
         self.assertEqual(len(list(self.work.glob("final.backup-*"))), 1)
+        self.assertEqual(project.read(output/"manifest.json")["title"], "课堂笔记")
+        self.assertTrue((output/"README.md").read_text(encoding="utf8").startswith("# 课堂笔记\n"))
+
+    def test_hidden_crops_block_release(self):
+        self.cmd("start", "--input", self.scans / "1.png")
+        crop = {"image": [100, 100, 500, 450]}
+        self.save(1, ["```python\nprint(1)", crop])
+        self.cmd("batch", "--figures", "1=1")
+        self.assertIn("unclosed-fence", self.cmd("finish", error=True))
+        self.assertFalse((self.work / "final").exists())
+        # Even a syntactically complete fence can hide one occurrence of a reused image.
+        self.save(1, ["~~~", crop, "~~~~", crop])
+        self.cmd("batch", "--force")
+        self.assertIn("正文图片引用与源稿不符", self.cmd("finish", error=True))
+        self.assertFalse((self.work / "final").exists())
+        # Only the longer plain fence closes this example.
+        self.save(1, ["~~~python\n~~~text\nprint(1)\n~~~~", crop, crop])
+        self.cmd("batch", "--force")
+        self.assertEqual(self.cmd("finish")["images"], 1)
+
+    def test_release_checks_manifest_and_copied_bytes(self):
+        self.basic()
+        self.cmd("finish")
+        manifest = self.work / "draft/manifest.json"
+        original = manifest.read_bytes()
+        manifest.write_bytes(encoded(dict(project.read(manifest), figures={})))
+        result = run("finalize.py", "--work", self.work, "--force", expect=2)
+        self.assertIn("裁图清单与源稿不符", result.stderr)
+        manifest.write_bytes(original)
+        copy = shutil.copy2
+
+        def damaged_copy(source, target):
+            copy(source, target)
+            if target.suffix == ".png":
+                target.write_bytes(b"truncated")
+
+        stderr = StringIO()
+        with (
+            patch.object(sys, "argv", ["finalize.py", "--work", str(self.work), "--force"]),
+            patch.object(shutil, "copy2", damaged_copy),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit),
+        ):
+            finalize.main()
+        self.assertIn("裁图复制校验失败", stderr.getvalue())
+        self.assertFalse(list(self.work.glob(".final-tmp-*")))
+        self.assertFalse(list(self.work.glob("final.backup-*")))
+        self.assertEqual(len(list((self.work / "final/figures").glob("*.png"))), 2)
 
     def test_focused_reframe_invalidation_and_restore(self):
         response = self.basic("--review-mode","focused")

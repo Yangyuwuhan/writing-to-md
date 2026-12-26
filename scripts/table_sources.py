@@ -1,10 +1,11 @@
 """Short table sources shared by the JSON renderer and release checks."""
 import re
-import hwlib
 from html_tables import check_tables
 
 FLOW = re.compile(r"(?:flowchart|graph)\s+(?:LR|RL|TD|TB|BT)\b", re.I)
 ARRAY = re.compile(r"\\begin\{array\}\{([clr| ]+)\}(.+?)\\end\{array\}", re.S)
+# Match whole code spans, formulas and escapes before looking for cell dividers.
+PIPE_TOKEN = re.compile(r"(?P<code>`+).*?(?P=code)|(?P<math>\$\$?)(?:\\.|[^$\\\n])+(?P=math)|\\.|\|")
 
 
 def flowchart(source):
@@ -29,6 +30,42 @@ def validate_html(text):
     return text
 
 
+def pipe_cells(line):
+    """Cell offsets for both source validation and the final Markdown check."""
+    bars = [m.start() for m in PIPE_TOKEN.finditer(line) if m[0] == "|"]
+    if not bars:
+        return []
+    cuts = [-1, *bars, len(line)]
+    cells = [(a+1, b) for a,b in zip(cuts, cuts[1:])]
+    if not line[:bars[0]].strip():
+        cells = cells[1:]
+    if not line[bars[-1]+1:].strip():
+        cells = cells[:-1]
+    return cells
+
+
+def portable_token(match):
+    """GFM splits raw pipes even inside formulas and inline code."""
+    token = match[0]
+    if match["code"]:
+        return re.sub(r"\\.|\|", lambda m: r"\|" if m[0] == "|" else m[0], token)
+    if not match["math"] or "|" not in token:
+        return token
+    if re.search(r"\\begin\{array\}\{[^}]*\|", token):
+        raise ValueError("带竖线的 array 请单独提交为数学表格")
+
+    def bar(m):
+        if m[0].startswith(r"\text"):
+            return m[0].replace("|", r"\textbar{}")
+        if m[0] not in ("|", r"\|"):
+            return m[0]
+        # TeX \| is a double bar. Leave a delimiter before a following letter.
+        command = r"\vert" if m[0] == "|" else r"\Vert"
+        return command + (" " if token[m.end()].isalpha() else "")
+
+    return re.sub(r"\\text(?:rm|it|bf|sf|tt|normal)?\{[^{}]*\}|\\.|\|", bar, token)
+
+
 def pipe_table(source, render):
     """Validate source cells and substitute only their non-padding text."""
     lines = source.split("\n")
@@ -36,18 +73,9 @@ def pipe_table(source, render):
         raise ValueError("管道表需包含表头和分隔行")
     output = []
     for i, line in enumerate(lines):
-        visible = hwlib.mask_code(line, preserve_offsets=True)
-        visible = re.sub(r"\\.", "xx", visible)
-        visible = re.sub(r"\$[^$\n]+?\$", lambda m: "x"*len(m[0]), visible)
-        bars = [m.start() for m in re.finditer(r"\|", visible)]
-        if not bars or not line.strip():
+        cells = pipe_cells(line)
+        if not cells:
             raise ValueError("每行用 | 分格，或提交 flowchart、array、HTML 表格及裁图坐标")
-        cuts = [-1, *bars, len(line)]
-        cells = [(a+1,b) for a,b in zip(cuts,cuts[1:])]
-        if not line[:bars[0]].strip():
-            cells = cells[1:]
-        if not line[bars[-1]+1:].strip():
-            cells = cells[:-1]
         if i == 0:
             width = len(cells)
         if not width or len(cells) != width:
@@ -62,7 +90,7 @@ def pipe_table(source, render):
                 cell = line[a:b].strip()
                 if cell:
                     offset = line.index(cell, a, b)
-                    parts.extend((line[start:offset], render(cell)))
+                    parts.extend((line[start:offset], PIPE_TOKEN.sub(portable_token, render(cell))))
                     start = offset + len(cell)
             line = "".join(parts) + line[start:]
         output.append(line)

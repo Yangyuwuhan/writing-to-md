@@ -10,6 +10,7 @@ from smoke_support import SKILL
 
 sys.path.insert(0, str(SKILL / "scripts"))
 import crop_review
+from visual_review import reminders
 
 
 class Review(unittest.TestCase):
@@ -25,6 +26,12 @@ class Review(unittest.TestCase):
         Image.new("RGB", (400, 400), "green").save(self.page)
         Image.new("RGB", (200, 200), "blue").save(self.figure)
         self.boxes = {"test.png": [250, 250, 750, 750]}
+
+    def test_review_hints_follow_page_content(self):
+        diary = reminders("4 月 6 日", {"date": 1, "text": 3, "ink": 2})
+        self.assertIn("日期", "".join(diary))
+        self.assertNotIn("题号", "".join(diary))
+        self.assertIn("题号", "".join(reminders("练习", {"question": 1})))
 
     def test_compare_and_refresh(self):
         before = [p.read_bytes() for p in (self.page, self.figure)]

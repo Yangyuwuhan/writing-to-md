@@ -23,6 +23,18 @@ def inputs(work, pages):
                          *(work / "pages" / f"page-{p:03d}.png" for p in pages)]}
 
 
+def previous_title(work):
+    for folder in ("draft", "final"):
+        try:
+            manifest = project.read(work / folder / "manifest.json")
+        except (OSError, ValueError):
+            continue
+        title = manifest.get("title") if isinstance(manifest, dict) else None
+        if isinstance(title, str) and title.strip():
+            return title.strip()
+    return "手写笔记"
+
+
 def build(work, title=None, requested=None):
     expected = range(1, len(project.page_index(work)["pages"]) + 1)
     before = inputs(work, expected)
@@ -46,7 +58,7 @@ def build(work, title=None, requested=None):
             if (draft / name).is_file():
                 shutil.copy2(draft / name, backup / name)
     hwlib.write_text(note, text)
-    manifest = dict(title=(title or "").strip() or "手写笔记", generated_at=now(), source_note="note.md",
+    manifest = dict(title=(title or "").strip() or previous_title(work), generated_at=now(), source_note="note.md",
                     protocol=3, rule=status["rule"], review_mode=status["review_mode"],
                     pages=len(pages), fragments=fragments, open_questions=len(questions), questions=questions,
                     visual_review=status["visual_review"], warnings=status["warnings"], inputs=before,

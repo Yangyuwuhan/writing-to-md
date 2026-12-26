@@ -78,6 +78,16 @@ class RulesTest(unittest.TestCase):
         self.assertIn("### 小节",page.markdown)
         self.assertIn("图 p1-1",page.markdown)
         self.assertEqual(page.counts["table"],1)
+        schema = json.loads((self.root / "rules/copy/schema.json").read_bytes())
+        branches = schema["$defs"]["block"]["oneOf"]
+        for key in ("text", "my_text"):
+            branch = next(b for b in branches if b.get("required") == [key])
+            self.assertEqual(branch["if"], {"properties": {key: {"const": ""}}})
+            self.assertEqual(branch["then"], {"required": ["doubt"]})
+            self.assertEqual(Page([{key: "正文"}], profile).markdown, "正文")
+            with self.assertRaises(ValueError):
+                Page([{key: ""}], profile)
+            self.assertEqual(Page([{key: "", "doubt": "模糊"}], profile).markdown, "")
 
     def test_cli(self):
         run("rules.py", "--library", self.root, "create", "mini", "--modules", "text", "heading")

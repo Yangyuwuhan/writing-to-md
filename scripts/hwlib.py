@@ -27,6 +27,7 @@ DIRS = {
 }
 PROJECT_MARKER = "project.json"
 PAGE_RE = re.compile(r"<!--\s*page:\s*(\d+)\s*-->")
+CODE_SPAN_RE = re.compile(r"(`+).*?\1")
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)\n]+)\)")
 
 
@@ -181,25 +182,42 @@ def is_within(path: Path, root: Path) -> bool:
         return False
 
 
+def strip_prefix(line: str) -> str:
+    return re.sub(r"^\s*(?:>\s*)*", "", line).strip()
+
+
+def scan_code(lines: list[str], *, preserve_offsets: bool = False) -> tuple[list[str], list[tuple[int, str, int | None]]]:
+    """Mask code and record each (opening line, info, closing line) span."""
+    masked: list[str] = []
+    fences: list[tuple[int, str, int | None]] = []
+    fence = ""
+    blank = (lambda value: " " * len(value)) if preserve_offsets else (lambda value: "")
+    for index, line in enumerate(lines):
+        stripped = strip_prefix(line)
+        if fence:
+            if stripped.startswith(fence) and not stripped.strip(fence[0]):
+                fences.append((start, info, index))
+                fence = ""
+            masked.append(blank(line))
+            continue
+        opening = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        if opening:
+            fence = opening.group(1)
+            start, info = index, opening.group(2).strip()
+            masked.append(blank(line))
+            continue
+        # Keep an edge cell containing only inline code from looking empty.
+        masked.append(CODE_SPAN_RE.sub(lambda m: blank(m[0]) if preserve_offsets else "x", line))
+    if fence:
+        fences.append((start, info, None))
+    return masked, fences
+
+
 def mask_code(text: str, *, preserve_offsets: bool = False) -> str:
     """Mask fenced blocks and inline code, optionally retaining character offsets."""
-    lines: list[str] = []
-    fence: str | None = None
-    blank = (lambda value: " " * len(value)) if preserve_offsets else (lambda value: "")
-    for line in (text.split("\n") if preserve_offsets else text.splitlines()):
-        stripped = re.sub(r"^\s*(?:>\s*)*", "", line)
-        if fence:
-            if stripped.startswith(fence):
-                fence = None
-            lines.append(blank(line))
-            continue
-        match = re.match(r"(`{3,}|~{3,})", stripped)
-        if match:
-            fence = match.group(1)
-            lines.append(blank(line))
-            continue
-        lines.append(re.sub(r"(`+).*?\1", lambda match: blank(match[0]), line))
-    return "\n".join(lines)
+    lines = text.split("\n") if preserve_offsets else text.splitlines()
+    masked, _ = scan_code(lines, preserve_offsets=preserve_offsets)
+    return "\n".join(masked)
 
 
 def iter_image_links(text: str) -> list[str]:

@@ -1,6 +1,6 @@
 {
   "name": "writing-to-md",
-  "version": "3.0.0-experimental",
+  "version": "3.0.0",
   "required_files": [
     "SKILL.md",
     "requirements.txt",
@@ -25,7 +25,21 @@
     "scripts/mdcheck.py",
     "scripts/finalize.py",
     "scripts/bundle.py",
+    "modules/annotation.json",
+    "modules/date.json",
+    "modules/definition.json",
+    "modules/heading.json",
+    "modules/image.json",
+    "modules/note.json",
+    "modules/proof.json",
+    "modules/proposition.json",
+    "modules/question.json",
+    "modules/solution.json",
+    "modules/summary.json",
+    "modules/supplement.json",
+    "modules/table.json",
     "modules/text.json",
+    "modules/theorem.json",
     "rules/study/rule.json",
     "rules/daily/rule.json"
   ]
