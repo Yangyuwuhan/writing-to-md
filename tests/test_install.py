@@ -23,8 +23,9 @@ class InstallTest(unittest.TestCase):
         with patch.object(install, "ROOT", self.root), patch.object(sys, "argv", ["install.py", *args]):
             install.main()
 
+    @patch("install.find_spec", return_value=True)
     @patch("subprocess.run")
-    def test_create_then_reuse(self, run):
+    def test_create_then_reuse(self, run, _spec):
         self.invoke("--images-only")
         create, pip, doctor = run.call_args_list
         self.assertEqual(create.args[0], [sys.executable, "-m", "venv", ".venv"])
@@ -45,8 +46,18 @@ class InstallTest(unittest.TestCase):
                                         "--no-index", "--find-links", wheels, "-r", "requirements.txt"])
         self.assertEqual(doctor.args[0][0], python)
 
+    @patch("install.find_spec", return_value=None)
+    @patch("shutil.which", return_value="/bin/uv")
     @patch("subprocess.run")
-    def test_dependency_failure_stops_before_doctor(self, run):
+    def test_uv_bootstraps_without_ensurepip(self, run, _which, _spec):
+        self.invoke()
+        create, pip, doctor = run.call_args_list
+        self.assertEqual(create.args[0], ["uv", "venv", "--python", sys.executable, ".venv"])
+        self.assertEqual(pip.args[0][:5], ["uv", "pip", "install", "--python", doctor.args[0][0]])
+
+    @patch("install.find_spec", return_value=True)
+    @patch("subprocess.run")
+    def test_dependency_failure_stops_before_doctor(self, run, _spec):
         run.side_effect = [None, subprocess.CalledProcessError(1, "pip")]
         with self.assertRaises(subprocess.CalledProcessError):
             self.invoke()

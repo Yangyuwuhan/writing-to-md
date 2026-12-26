@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Install writing-to-md in a local virtual environment and check it."""
 import argparse
+from importlib.util import find_spec
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -19,10 +21,19 @@ def main():
         parser.error("Python 3.10+ is required")
 
     python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    # Some Debian/Ubuntu installations split venv and ensurepip out of Python.
+    has_ensurepip = find_spec("ensurepip") is not None
+    use_uv = args.uv or (not has_ensurepip and shutil.which("uv") is not None)
     if not python.is_file():
-        subprocess.run([sys.executable, "-m", "venv", ".venv"], cwd=ROOT, check=True)
+        if has_ensurepip:
+            create = [sys.executable, "-m", "venv", ".venv"]
+        elif use_uv:
+            create = ["uv", "venv", "--python", sys.executable, ".venv"]
+        else:
+            parser.error("Install Python's venv/ensurepip support (python3-venv on Ubuntu) or uv")
+        subprocess.run(create, cwd=ROOT, check=True)
 
-    pip = ["uv", "pip", "install", "--python", python] if args.uv else [python, "-m", "pip", "install"]
+    pip = ["uv", "pip", "install", "--python", python] if use_uv else [python, "-m", "pip", "install"]
     wheels = ROOT / "vendor" / "wheels"
     if wheels.is_dir():
         pip.extend(["--no-index", "--find-links", wheels])

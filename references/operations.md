@@ -7,7 +7,7 @@
 `python install.py` 会在技能目录中创建或复用 `.venv`，安装 [requirements.txt](../requirements.txt) 中的依赖并执行 `doctor.py`。后续命令用安装完成时打印的 Python 路径。可用 `python install.py --help` 查看选项。
 
 - 只转图片时用 `python install.py --images-only`，只安装 Pillow 10.0+。已装的 PDF 引擎会保留。
-- 已安装 uv 时可加 `--uv`，使用 `uv pip` 安装依赖。默认使用虚拟环境中的 pip。
+- 默认使用虚拟环境中的 pip，也可加 `--uv` 使用已安装的 `uv pip`。如果系统 Python 缺少 `ensurepip`，安装器会自动选用可用的 uv。在 Ubuntu 上也可以为当前 Python 安装对应的 `python3-venv` 软件包。
 - 离线安装前，在与目标环境的操作系统、架构和 Python 版本匹配的联网机器上运行 `python -m pip download --only-binary=:all: -r requirements.txt -d vendor/wheels`。将这个目录复制到目标技能目录下。只要 `vendor/wheels/` 存在，安装器就只从其中查找依赖。
 - 已有独立环境时，可直接使用该解释器运行 `python -m pip install -r requirements.txt` 和 `python scripts/doctor.py`。PDF 需要 pypdfium2 4.30+。
 
