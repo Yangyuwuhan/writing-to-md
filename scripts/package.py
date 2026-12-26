@@ -15,12 +15,12 @@ from tempfile import TemporaryDirectory
 sys.dont_write_bytecode = True
 
 import hwlib
-from project import questions_text
+import mdcheck
 from bundle import (
     DEFINITION, FOOTNOTE, entry_text, figure_file, footnote_refs, page_bodies,
     replace_ranges, sha256_file, visible_markdown,
 )
-from finalize import review_text, run_mdcheck
+from finalize import review_text
 
 PAGE_LIST = re.compile(r"[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*")
 
@@ -47,23 +47,15 @@ def footnote_definitions(pages: list[str]) -> dict[str, tuple[int, str]]:
     return definitions
 
 
-def check_markdown(note: Path, figures: Path, page_count: int, scratch: Path) -> tuple[Path, dict]:
-    work = scratch / "check-project"
-    draft = work / "draft"
-    draft.mkdir(parents=True)
-    hwlib.write_json(work / "project.json", {"name": "bundle-check"})
-    hwlib.write_json(work / "pages/pages.json", {"pages": list(range(1, page_count + 1))})
-    shutil.copy2(note, draft / "note.md")
-    if figures.is_dir():
-        shutil.copytree(figures, draft / "figures")
-    report = run_mdcheck(work, quiet=True)
-    if not report["ok"] or report["pages"] != page_count:
+def check_markdown(note: Path, page_count: int) -> dict:
+    report = mdcheck.check(note, page_count)
+    if not report["ok"]:
         errors = " | ".join(error["message"] for error in report["errors"])
-        hwlib.fail(f"{note}: Markdown validation failed: {errors or 'page count mismatch'}")
-    return work, report
+        hwlib.fail(f"{note}: Markdown validation failed: {errors}")
+    return report
 
 
-def load_bundle(path: Path, scratch: Path) -> Bundle:
+def load_bundle(path: Path) -> Bundle:
     path = path.resolve(strict=True)
     for name in ("note.md", "manifest.json", "review.md"):
         file = path / name
@@ -98,16 +90,24 @@ def load_bundle(path: Path, scratch: Path) -> Bundle:
            or (item.get("sha256") is not None and not isinstance(item["sha256"], str))
            for item in manifest["original_inputs"]):
         hwlib.fail(f"{path}: invalid source filenames")
+    boundaries = manifest.get("boundaries", [])
+    if not isinstance(boundaries, list) or any(
+        not isinstance(pair, list) or len(pair) != 2 or any(type(p) is not int for p in pair)
+        or not 1 <= pair[0] < pair[1] <= count or pair[1] != pair[0] + 1
+        for pair in boundaries
+    ):
+        hwlib.fail(f"{path}: invalid handoff boundaries")
     note = hwlib.read_text(path / "note.md")
     pages = page_bodies(note, count)
     figures = {
         match[1].strip(): figure_file(path, match[1].strip())
         for match in hwlib.IMAGE_RE.finditer(visible_markdown(note))
     }
-    # Validate only checked, cited figure files, without following unrelated links.
-    assets = scratch / "assets"
-    copy_figures(figures, assets)
-    check_markdown(path / "note.md", assets / "figures", count, scratch)
+    hashes = manifest.get("figures")
+    if hashes is not None and hashes != {name.removeprefix("figures/"): sha256_file(file)
+                                         for name, file in figures.items()}:
+        hwlib.fail(f"{path}: figure content does not match manifest")
+    check_markdown(path / "note.md", count)
     return Bundle(path, manifest, pages, figures, footnote_definitions(pages))
 
 
@@ -217,16 +217,20 @@ def original_page_files(source: Bundle) -> dict[int, dict]:
 
 
 def compose(
-    selection: list[tuple[Bundle, list[int]]], title: str, output: Path, scratch: Path,
+    selection: list[tuple[Bundle, list[int]]], title: str, output: Path,
 ) -> None:
     output.mkdir()
-    bodies, fragments, questions = [], [], []
+    bodies, fragments, questions, boundaries = [], [], [], []
     checked, required, warnings, modes = [], [], [], set()
     inputs = {}
     figures: dict[str, Path] = {}
     for index, (source, numbers) in enumerate(selection, 1):
         namespace = f"source-{index}/" if len(selection) > 1 else ""
         records = fragment_records(source)
+        # Only consecutive pairs that remain in order are still boundaries.
+        for i, (left, right) in enumerate(zip(numbers, numbers[1:]), 1):
+            if [left, right] in source.manifest.get("boundaries", []):
+                boundaries.append([len(bodies) + i, len(bodies) + i + 1])
         scanned = {} if any(item.get("origin") for item in records.values()) else original_page_files(source)
         known_inputs = {(item["file"], item.get("sha256")): item for item in source.manifest["original_inputs"]}
         for old_page, body in zip(numbers, selected_bodies(source, numbers)):
@@ -262,12 +266,13 @@ def compose(
     text = "\n\n".join(bodies) + "\n"
     hwlib.write_text(note, text)
     copy_figures(figures, output)
-    work, report = check_markdown(note, output / "figures", len(bodies), scratch)
-    hwlib.write_text(work / "checks/questions.md", questions_text(questions))
+    report = check_markdown(note, len(bodies))
     stamp = datetime.now().astimezone().isoformat(timespec="seconds")
     manifest = {
         "title": title, "generated_at": stamp, "source_note": "note.md", "pages": len(bodies),
         "protocol": 3, "questions": questions, "warnings": warnings + report["warnings"],
+        "boundaries": boundaries, "figures": {name.removeprefix("figures/"): sha256_file(file)
+                                              for name, file in figures.items()},
         "review_mode": next(iter(modes)) if len(modes) == 1 else "mixed",
         "visual_review": dict(checked=checked, unreviewed=[p for p in range(1, len(bodies)+1) if p not in checked],
                               mode=next(iter(modes)) if len(modes) == 1 else "mixed",
@@ -276,7 +281,7 @@ def compose(
         "released": True, "released_at": stamp, "md_sha256": sha256_file(note), "deliverable": "markdown",
     }
     hwlib.write_json(output / "manifest.json", manifest)
-    hwlib.write_text(output / "review.md", review_text(work, report, manifest, len(figures), len(text.splitlines())))
+    hwlib.write_text(output / "review.md", review_text(report, manifest, len(figures), len(text.splitlines())))
     hwlib.write_text(output / "README.md", entry_text(manifest, len(figures)))
 
 
@@ -328,33 +333,31 @@ def main() -> None:
         input_paths = [path.expanduser().resolve(strict=True) for path in input_paths]
         if any(hwlib.is_within(into, path) for path in input_paths):
             hwlib.fail("output directory must be outside the input bundles")
-        with TemporaryDirectory(prefix="w2md-check-") as temp:
-            scratch = Path(temp)
-            sources = [load_bundle(path, scratch / f"source-{index}") for index, path in enumerate(input_paths)]
-            if args.command != "archive":
-                for source in sources:
-                    fragment_records(source)
-            if args.command == "split":
-                jobs = [(title.strip(), [(sources[0], parse_pages(pages, len(sources[0].pages)))])
-                        for pages, title in args.part]
-            elif args.command == "merge":
-                jobs = [(args.title.strip(), [(source, list(range(1, len(source.pages) + 1))) for source in sources])]
-            else:
-                jobs = [(sources[0].manifest["title"], [])]
-            if any(not title for title, _ in jobs):
-                hwlib.fail("output title must not be empty")
-            into.mkdir(parents=True, exist_ok=True)
-            with TemporaryDirectory(prefix=".w2md-package-", dir=into) as temp_out:
-                staged = []
-                for index, (title, selection) in enumerate(jobs):
-                    output = Path(temp_out) / f"package-{index}"
-                    if selection:
-                        compose(selection, title, output, scratch / f"output-{index}")
-                    else:
-                        archive(sources[0], output)
-                    load_bundle(output, scratch / f"verify-{index}")
-                    staged.append((title, output))
-                paths = publish(staged, into)
+        sources = [load_bundle(path) for path in input_paths]
+        if args.command != "archive":
+            for source in sources:
+                fragment_records(source)
+        if args.command == "split":
+            jobs = [(title.strip(), [(sources[0], parse_pages(pages, len(sources[0].pages)))])
+                    for pages, title in args.part]
+        elif args.command == "merge":
+            jobs = [(args.title.strip(), [(source, list(range(1, len(source.pages) + 1))) for source in sources])]
+        else:
+            jobs = [(sources[0].manifest["title"], [])]
+        if any(not title for title, _ in jobs):
+            hwlib.fail("output title must not be empty")
+        into.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".w2md-package-", dir=into) as temp_out:
+            staged = []
+            for index, (title, selection) in enumerate(jobs):
+                output = Path(temp_out) / f"package-{index}"
+                if selection:
+                    compose(selection, title, output)
+                else:
+                    archive(sources[0], output)
+                load_bundle(output)
+                staged.append((title, output))
+            paths = publish(staged, into)
     except (OSError, UnicodeError, ValueError) as exc:
         hwlib.fail(str(exc))
     print(json.dumps({"outputs": [str(path) for path in paths]}, ensure_ascii=True))

@@ -64,7 +64,7 @@ def scan_import(project_root: Path, scans: Path, name: str) -> Path:
     data = json.loads(result.stdout)
     project = Path(data["project"])
     check(project.is_dir(), f"project not created: {project}")
-    check((project / "project.json").is_file(), "project.json missing")
+    check((project / "work/project.json").is_file(), "project.json missing")
     return project
 
 
@@ -75,7 +75,7 @@ def ingest(project_root, scans, name):
 
 
 def write_fragment(project, page, body, confidence=0.9):
-    target = project / "incoming" / f"page-{page:03d}.json"
+    target = project / "work/incoming" / f"page-{page:03d}.json"
     target.write_text(json.dumps(body if isinstance(body, list) else [body]), encoding="utf-8")
     run("flow.py", "page", "--page", str(page), "--work", project, "--file", target,
         "--confidence", str(confidence))
@@ -94,6 +94,6 @@ def clean_fragments(project):
 def assemble_and_check(project: Path) -> None:
     run("assemble.py", "--work", str(project), "--title", "课堂笔记")
     run("mdcheck.py", "--work", str(project))
-    report = json.loads((project / "checks" / "mdcheck.json").read_text(encoding="utf-8"))
+    report = json.loads((project / "work/.cache/checks" / "mdcheck.json").read_text(encoding="utf-8"))
     check(report["ok"], f"mdcheck errors: {report['errors']}")
     check(report["pages"] == 2, f"expected 2 pages, got {report['pages']}")

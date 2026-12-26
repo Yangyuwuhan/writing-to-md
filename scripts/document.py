@@ -80,11 +80,21 @@ def color_of(obj, path, inherited=None):
 
 def read_page(path, page):
     obj = parse(path.read_text(encoding="utf-8-sig"))
+    require(isinstance(obj, dict) and "revision" in obj, path.name, "当前页缺少修订信息")
     return validate_saved(obj, page, path.name)
 
 
 def validate_saved(obj, page, name):
-    require(isinstance(obj, dict) and set(obj) == {"version", "page", "blocks", "confidence"},
+    keys = {"version", "page", "blocks", "confidence"}
+    if isinstance(obj, dict) and "revision" in obj:
+        from revisions import encoded
+        keys.update(("revision", "at", "event", "sha256"))
+        if obj.get("event") == "restore":
+            keys.add("restored_from")
+        require(type(obj["revision"]) is int and obj["revision"] > 0, name, "修订号无效")
+        digest = hashlib.sha256(encoded({k:v for k,v in obj.items() if k != "sha256"})).hexdigest()
+        require(obj.get("sha256") == digest, name, "页稿校验失败，请从原稿或历史版本恢复")
+    require(isinstance(obj, dict) and set(obj) == keys,
             name, "逐页文档须有 version、page、blocks、confidence")
     require(type(obj["version"]) is int and obj["version"] == VERSION, name, "不支持的文档版本")
     require(type(obj["page"]) is int and 0 < obj["page"] == page, name, "页号不符")
@@ -283,20 +293,30 @@ class Page:
             return (f"**{label}**　" if label else "") + body
         return styles.wrap(module, label, body) if body else ""
 
-    def materialize(self, work: Path):
+    def crop_pixels(self, size):
+        from crop import MAX_PIXELS
+        result = {}
+        for name, box in self.boxes.items():
+            x, y, right, bottom = [v * size[i % 2] // 1000 for i, v in enumerate(box)]
+            require(0 < (right-x)*(bottom-y) <= MAX_PIXELS, name, "裁图尺寸无效")
+            result[name] = (x, y, right, bottom)
+        return result
+
+    def materialize(self, work: Path, figures=None):
         if not self.boxes:
             return
         from PIL import Image
-        from crop import output_path, MAX_PIXELS
-        with Image.open(work/"pages"/f"page-{self.page:03d}.png") as image:
-            for name, box in self.boxes.items():
-                target = output_path(work, "draft/figures/"+name)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                x, y, right, bottom = [v * image.size[i % 2] // 1000 for i, v in enumerate(box)]
-                require(0 < (right-x)*(bottom-y) <= MAX_PIXELS, name, "裁图尺寸无效")
+        import hwlib
+        work = work.resolve()
+        figures = figures or work / hwlib.DIRS["draft"] / "figures"
+        require(figures.resolve() == figures and figures.is_relative_to(work), str(figures), "无效裁图目录")
+        figures.mkdir(parents=True, exist_ok=True)
+        with Image.open(work/hwlib.DIRS["pages"]/f"page-{self.page:03d}.png") as image:
+            for name, box in self.crop_pixels(image.size).items():
+                target = figures / name
                 temp = target.with_suffix(".tmp")
                 try:
-                    image.crop((x, y, right, bottom)).save(temp, "PNG")
+                    image.crop(box).save(temp, "PNG")
                     temp.replace(target)
                 finally:
                     temp.unlink(missing_ok=True)

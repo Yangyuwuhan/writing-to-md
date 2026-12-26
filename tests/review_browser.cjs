@@ -17,11 +17,13 @@ async function main() {
   try {
     const start = flow('start','--input',path.join(__dirname,'notebooks/inputs/C'),
       '--pages','1-2','--rule','daily','--review-mode','full','--library',path.join(root,'lib'))
+    const plan = flow('plan','--workers','2')
+    assert.deepEqual(plan.boundaries,[[1,2]])
     for (const p of start.page_list) {
       fs.copyFileSync(path.join(__dirname,'notebooks/reference/C/page-00'+p.page+'.json'),p.output_file)
     }
     flow('batch')
-    server = spawn(python, ['-B',cli,'review','--serve','--work',work], {stdio:['ignore','pipe','inherit']})
+    server = spawn(python, ['-B',cli,'review','--serve','--boundaries','--work',work], {stdio:['ignore','pipe','inherit']})
     const url = await Promise.race([
       once(server.stdout,'data').then(([b])=>b.toString().trim()),
       once(server,'exit').then(()=>{throw Error('review server failed to start')})
@@ -36,9 +38,12 @@ async function main() {
     const second = p.locator('#p2')
     assert.equal(await first.locator('.mark').count(),2)
     assert.equal(await first.locator('.question').count(),2)
-    await second.getByText(/上一页 ·/).click()
+    assert.equal(await first.locator('.edges img').count(),2)
+    assert(await second.locator('details[open]').getByText(/上一页 ·/).isVisible())
+    await first.locator('.edges img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())))
+    assert((await first.locator('.excerpt').first().textContent()).includes('钥匙'))
     await second.locator('details img').first().evaluate(i=>i.decode())
-    assert.equal(await second.locator('details img').first().getAttribute('src'),'../pages/page-001.png')
+    assert.equal(await second.locator('details img').first().getAttribute('src'),'../../pages/page-001.png')
     await p.evaluate(()=>window.scrollTo(0,0))
     await first.locator('.sheet img').evaluate(i=>i.decode())
     if (process.env.REVIEW_SCREENSHOT) await p.screenshot({path:process.env.REVIEW_SCREENSHOT})
@@ -68,6 +73,7 @@ async function main() {
     }
     const result = flow('finish')
     assert.equal(result.released,true)
+    assert.deepEqual(result.boundaries,[[1,2]])
     assert.deepEqual(result.visual_review.checked,[1,2])
     assert.equal(result.open_questions,0)
     assert(fs.readFileSync(result.deliverable,'utf8').includes('取书时间改为15:00。'))
@@ -76,7 +82,7 @@ async function main() {
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     }
     assert.deepEqual(errors,[])
-    console.log('ok: previous page, doubt regions, correct, keep, confirm, release, mobile')
+    console.log('ok: boundary pair, previous page, doubt regions, correct, keep, confirm, release, mobile')
   } finally {
     if (browser) await browser.close()
     if (server && server.exitCode===null && !server.signalCode) {

@@ -1,12 +1,14 @@
 {
   "name": "writing-to-md",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "required_files": [
     "SKILL.md",
     "requirements.txt",
     "assets/selftest.png",
     "scripts/doctor.py",
     "scripts/flow.py",
+    "scripts/planning.py",
+    "scripts/cleanup.py",
     "scripts/hwlib.py",
     "scripts/ingest.py",
     "scripts/rulebook.py",

@@ -19,8 +19,8 @@ class Review(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         from pathlib import Path
         self.root = Path(tmp.name).resolve()
-        self.page = self.root / "pages/page-001.png"
-        self.figure = self.root / "draft/figures/test.png"
+        self.page = self.root / "work/pages/page-001.png"
+        self.figure = self.root / "work/.cache/draft/figures/test.png"
         for path in (self.page, self.figure):
             path.parent.mkdir(parents=True)
         Image.new("RGB", (400, 400), "green").save(self.page)
@@ -36,7 +36,7 @@ class Review(unittest.TestCase):
     def test_compare_and_refresh(self):
         before = [p.read_bytes() for p in (self.page, self.figure)]
         out = crop_review.build(self.root, 1, self.boxes)
-        self.assertEqual(out, self.root / "checks/crops/page-001.png")
+        self.assertEqual(out, self.root / "work/.cache/checks/crops/page-001.png")
         with Image.open(out) as image:
             self.assertEqual(image.getpixel((230, 300)), (0, 128, 0))
             self.assertEqual(image.getpixel((259, 300)), (237, 71, 53))

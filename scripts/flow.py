@@ -17,10 +17,10 @@ from hwlib import selected
 import rulebook
 import project
 import metrics
-import assemble
+import planning
 import document
 import visual_review
-from revisions import Journal, encoded, now
+from revisions import Journal, consume_incoming, encoded, now
 
 
 def run_step(script: str, *args: str) -> str:
@@ -56,11 +56,13 @@ def start(args: argparse.Namespace) -> dict:
     options = ["--work", str(work)] if work is not None else []
     if args.pages is not None:
         options.extend(["--pages", args.pages])
+    if args.reference:
+        options.append("--reference")
     result = json.loads(run_step("ingest.py", "--input", str(args.input), *options))
     work = Path(result["project"])
-    project.freeze(work, profile, artifacts, args.review_mode, started)
-    result.update(format="json", review_mode=args.review_mode, output=str(work / "incoming"),
-                  rule=dict(id=profile["id"], name=profile["name"], document=str(work / "rule/RULE.md")))
+    project.freeze(work, profile, artifacts, args.review_mode, started, args.debug)
+    result.update(format="json", review_mode=args.review_mode, output=str(work / "work/incoming"),
+                  rule=dict(id=profile["id"], name=profile["name"], document=str(work / "work/rule/RULE.md")))
     result.update(context(work))
     result["preflight_warnings"] = doctor["warnings"]
     for warning in doctor["warnings"]:
@@ -73,9 +75,7 @@ def start(args: argparse.Namespace) -> dict:
 def context(work, spec=None):
     index = project_pages(work)
     numbers = selected(spec, len(index)) if spec is not None else range(1, len(index)+1)
-    return dict(page_list=[project.page_context(work, index[n-1], for_model=True) for n in numbers],
-                instructions="按 images 顺序实际查看所有原图。上一页只用于理解衔接，只转录最后一张到 output_file。",
-                rule_document=str(work / "rule/RULE.md"))
+    return planning.task(work, index, numbers)
 
 
 def check_confidence(value) -> None:
@@ -112,8 +112,9 @@ def prepare(journal, raw, style, *, confidence=None, figures=None, tables=None):
             counts=result.counts, open_questions=len(result.questions), figures=list(result.boxes), warnings=result.warnings)
 
 
-def submit(work, page, style, raw, *, force=False, restored_from=None, expected=None, item=None, reframe=False, **options):
-    journal = Journal(work, page)
+def submit(work, page, style, raw, *, force=False, restored_from=None, expected=None, item=None, reframe=False,
+           debug=None, **options):
+    journal = Journal(work, page, debug=debug)
     with journal.writing(force) as before:
         if expected is not None and before.get(journal.path.name) != expected:
             raise ValueError("源稿已变，请重新查看对照")
@@ -123,10 +124,13 @@ def submit(work, page, style, raw, *, force=False, restored_from=None, expected=
             project.page_context(work, item)
             project.check_continuation(item, result)
             response["continuation"] = result.continuation
-            result.materialize(work)
+            if result.boxes:
+                result.crop_pixels((item["width"], item["height"]))
         except (ValueError, OSError) as exc:
             location = journal.reject(raw, exc)
-            raise ValueError(f"{exc} · 退回记录 {location}") from exc
+            if location:
+                raise ValueError(f"{exc} · 退回记录 {location}") from exc
+            raise
         version = journal.commit(before, files, raw, restored_from, reframe=reframe)
     log_page_warnings(page, response["warnings"])
     return dict(response, **version)
@@ -165,7 +169,6 @@ def record_page(args: argparse.Namespace) -> dict:
     work = args.work.expanduser().resolve()
     page = args.page
     if args.command == "history":
-        # cleanup removes the page index, but the journal remains readable.
         project.settings(work)
         journal = Journal(work, page)
         if page < 1 or (not journal.root.is_dir() and page > len(project_pages(work))):
@@ -186,9 +189,23 @@ def record_page(args: argparse.Namespace) -> dict:
         raw, confidence = encoded(doc["blocks"]), doc["confidence"]
         return submit(work, page, style, raw, force=args.force,
                       confidence=confidence, restored_from=args.revision)
-    raw = sys.stdin.buffer.read() if args.file is None else args.file.expanduser().read_bytes()
-    return submit(work, page, style, raw, force=args.force, figures=args.figures,
-                  tables=args.tables, confidence=args.confidence)
+    path = args.file.expanduser().absolute() if args.file else None
+    raw = sys.stdin.buffer.read() if path is None else path.read_bytes()
+    result = submit(work, page, style, raw, force=args.force, figures=args.figures,
+                    tables=args.tables, confidence=args.confidence)
+    if path:
+        acknowledge(work, page, path, raw, result)
+    return result
+
+
+def acknowledge(work, page, path, raw, result):
+    try:
+        consume_incoming(work, page, path, raw)
+    except (ValueError, OSError) as exc:
+        # Submission is durable even when another application holds the file.
+        warning = f"页稿已保存，临时稿未清理，请核对 {path} · {exc}"
+        result["warnings"].append(warning)
+        log_page_warnings(page, [warning])
 
 
 def count_map(spec, pages):
@@ -204,23 +221,20 @@ def count_map(spec, pages):
 
 def batch(args):
     work = args.work.expanduser().resolve()
-    index = project_pages(work)
+    settings = project.page_index(work)
+    index = settings["pages"]
     count = len(index)
-    folder = args.dir.expanduser().resolve() if args.dir else work / "incoming"
-    if not folder.is_dir() or folder == work / "transcripts":
+    folder = args.dir.expanduser().absolute() if args.dir else work / "work/incoming"
+    resolved = folder.resolve()
+    local = resolved == work / "work/incoming"
+    if not folder.is_dir() or resolved == work / hwlib.DIRS["transcripts"] or (not args.dir and not local):
         raise ValueError("batch 需要 JSON 项目和独立的页数组目录")
     if args.pages is not None:
         pages = selected(args.pages, count)
     else:
-        pages = []
-        for path in folder.glob("page-*.json"):
-            match = re.fullmatch(r"page-(\d+)\.json", path.name)
-            if match:
-                number = int(match[1])
-                if not 1 <= number <= count or path.name != f"page-{number:03d}.json":
-                    raise ValueError(f"无效的提交文件名 {path.name}")
-                pages.append(number)
-        pages.sort()
+        pages = project.input_numbers(folder)
+        if pages and pages[-1] > count:
+            raise ValueError(f"页码超出范围 {pages[-1]}")
     if not pages:
         raise ValueError("未找到 page-NNN.json 页数组")
     figures, tables = count_map(args.figures, pages), count_map(args.tables, pages)
@@ -228,14 +242,16 @@ def batch(args):
     submitted, failed = [], []
     for page in pages:
         try:
-            raw = (folder / f"page-{page:03d}.json").read_bytes()
-            item = submit(work, page, style, raw, force=args.force, item=index[page-1],
+            path = folder / f"page-{page:03d}.json"
+            raw = path.read_bytes()
+            item = submit(work, page, style, raw, force=args.force, item=index[page-1], debug=settings["debug"],
                           figures=figures.get(page), tables=tables.get(page))
+            if local:
+                acknowledge(work, page, path, raw, item)
             submitted.append({k: item[k] for k in ("page", "revision", "counts", "warnings", "open_questions", "continuation")})
         except (ValueError, OSError) as exc:
             failed.append(dict(page=page, error=str(exc)))
-    response = dict(submitted=submitted, failed=failed, history=str(work / "history"))
-    return response
+    return dict(submitted=submitted, failed=failed)
 
 
 def review(args):
@@ -243,6 +259,10 @@ def review(args):
     report = status(work)
     spec = args.checked if args.checked is not None else args.pages
     pages = selected(spec, len(report["expected"])) if spec is not None else report["completed"]
+    if args.boundaries:
+        pages = sorted({p for pair in report["boundaries"] for p in pair})
+        if not pages:
+            raise ValueError("当前项目没有分工边界")
     invalid = sorted(set(pages) - set(report["completed"]))
     if not pages or invalid:
         raise ValueError(f"请先提交有效页并查看 status，无法复核 {invalid or report['pending']}")
@@ -253,7 +273,7 @@ def review(args):
     if args.open or args.serve:
         import review_server
         return review_server.serve(work, pages, args.open)
-    return visual_review.preview(work, pages, project.snapshot(work))
+    return dict(visual_review.preview(work, pages, project.snapshot(work)), boundaries=report["boundaries"])
 
 
 def status(work):
@@ -277,21 +297,12 @@ def auto_review(work, args, response):
 
 
 def finish(args):
+    import finalize
     work = args.work.expanduser().resolve()
-    if (work / "final").exists() and not args.force:
-        raise ValueError("已有交付包。确认重建并备份后加 --force")
-    assembly = assemble.build(work, args.title, requested=args.review_mode)
-    options = ["--work", str(work)] + (["--force"] if args.force else [])
-    release = run_step("finalize.py", *options)
-    for line in release.splitlines():
-        if line.startswith("{"):
-            result = json.loads(line)
-            if "released" in result:
-                manifest = project.read(work / "final/manifest.json")
-                return dict(result, draft=assembly["draft"], warnings=manifest["warnings"],
-                            open_questions=manifest["open_questions"], review_mode=manifest["review_mode"],
-                            visual_review=manifest["visual_review"], metrics=str(work / "metrics/summary.json"))
-    raise ValueError("finalize.py did not return release metadata")
+    result = finalize.finish(work, title=args.title, requested=args.review_mode, force=args.force)
+    if project.settings(work)["debug"]:
+        result["metrics"] = str(work / "work/metrics/summary.json")
+    return result
 
 
 def main() -> None:
@@ -306,6 +317,12 @@ def main() -> None:
     starting.add_argument("--rule", default="study")
     starting.add_argument("--library", type=Path)
     starting.add_argument("--review-mode", choices=project.MODES, default="quick")
+    starting.add_argument("--reference", action="store_true", help="keep page images without copying original files")
+    starting.add_argument("--debug", action="store_true", help="keep detailed submission and timing records")
+    plan = commands.add_parser("plan", help="assign contiguous pending pages and register review boundaries")
+    plan.add_argument("--work", type=Path, required=True)
+    plan.add_argument("--workers", type=int, required=True)
+    plan.add_argument("--dry-run", action="store_true", help="inspect a plan without recording its boundaries")
     lookup = commands.add_parser("context", help="list previous and current images for a transcription task")
     lookup.add_argument("--work", type=Path, required=True)
     lookup.add_argument("--pages", help="project page numbers, e.g. 1,3-5")
@@ -332,7 +349,7 @@ def main() -> None:
             cmd.add_argument("--force", action="store_true")
     many = commands.add_parser("batch", help="validate and archive page-NNN.json arrays independently")
     many.add_argument("--work", type=Path, required=True)
-    many.add_argument("--dir", type=Path, help="defaults to <work>/incoming")
+    many.add_argument("--dir", type=Path, help="external page arrays (preserved), default work/incoming is consumed")
     many.add_argument("--pages", help="subset to submit, e.g. 1,3-5")
     many.add_argument("--figures", help="expected figure counts by page, e.g. 1=2,3=1")
     many.add_argument("--tables", help="expected table counts by page, e.g. 2=1")
@@ -343,6 +360,7 @@ def main() -> None:
     choices = inspect.add_mutually_exclusive_group()
     choices.add_argument("--pages", help="subset to preview, e.g. 1,3-5")
     choices.add_argument("--checked", help="pages actually compared with the original, e.g. 1,3-5")
+    choices.add_argument("--boundaries", action="store_true", help="compare both sides of worker handoffs")
     live = inspect.add_mutually_exclusive_group()
     live.add_argument("--open", action="store_true", help="start interactive review and open a local browser")
     live.add_argument("--serve", action="store_true", help="serve interactive review on loopback and print its URL")
@@ -362,10 +380,13 @@ def main() -> None:
     try:
         if args.command == "context":
             result = context(work, args.pages)
+        elif args.command == "plan":
+            result = planning.plan(work, args.workers, dry_run=args.dry_run)
         elif args.command == "status":
             work = args.work.expanduser().resolve()
             try:
                 result = status(work)
+                result["source_warnings"] = project.source_warnings(project.settings(work))
             except (OSError, ValueError) as exc:
                 print(json.dumps({
                     "project": str(work), "expected": [], "completed": [], "pending": [],
@@ -386,7 +407,7 @@ def main() -> None:
         hwlib.fail(str(exc))
     finally:
         interactive = args.command == "review" and (args.open or args.serve)
-        if (work and not interactive and args.command not in ("metrics", "status", "history", "context")
+        if (work and not interactive and args.command not in ("metrics", "status", "history", "context", "plan")
                 and (success or args.command != "start")):
             metrics.record(work, args.command, time.perf_counter() - start_time, success)
     print(json.dumps(result, ensure_ascii=False))

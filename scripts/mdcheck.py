@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""Validate draft/note.md as portable Markdown + LaTeX math.
-
-Usage:
-    python mdcheck.py --work <project>
-
-Writes checks/mdcheck.json.  Exit code 1 means errors; warnings do not change
-the exit code.  Code samples and inline code are ignored by syntax checks.
-"""
+"""Validate a Markdown note in place. Only the CLI writes a cached JSON report."""
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
@@ -118,14 +110,7 @@ def math_warnings(text: str) -> list[str]:
     return warnings
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--work", required=True)
-    args = ap.parse_args()
-
-    work = hwlib.workdir(args.work, required=True)
-    hwlib.require_project(work)
-    note = work / hwlib.DIRS["draft"] / "note.md"
+def check(note: Path, expected_pages: int) -> dict:
     if not note.is_file():
         hwlib.fail(f"note not found: {note}; run assemble.py first")
 
@@ -195,21 +180,8 @@ def main() -> None:
         if numbers != expected_numbers:
             errors.append({"code": "page-gap", "message": f"page markers are not continuous: {numbers}"})
 
-    pages_json = work / hwlib.DIRS["pages"] / "pages.json"
-    expected_pages = None
-    if pages_json.exists():
-        data = hwlib.read_json(pages_json, {}) or {}
-        if isinstance(data.get("pages"), list):
-            expected_pages = len(data["pages"])
-            if numbers and expected_pages != len(numbers):
-                errors.append(
-                    {
-                        "code": "page-count",
-                        "message": f"note has {len(numbers)} pages, pages.json has {expected_pages}",
-                    }
-                )
-    else:
-        warnings.append({"code": "pages-json-missing", "message": "pages/pages.json not found; page count not checked"})
+    if len(numbers) != expected_pages:
+        errors.append({"code": "page-count", "message": f"note has {len(numbers)} pages, expected {expected_pages}"})
 
     if text.startswith("---"):
         errors.append({"code": "yaml", "message": "YAML frontmatter is not part of the deliverable"})
@@ -278,13 +250,13 @@ def main() -> None:
             continue
         if not target.startswith("figures/") or ".." in Path(target).parts:
             errors.append(
-                {"code": "image-outside-figures", "message": f"image must be under draft/figures: {target}"}
+                {"code": "image-outside-figures", "message": f"image must be under figures/: {target}"}
             )
             continue
         path = (note.parent / target).resolve()
         if not hwlib.is_within(path, (note.parent / "figures").resolve()):
             errors.append(
-                {"code": "image-outside-figures", "message": f"image escapes draft/figures: {target}"}
+                {"code": "image-outside-figures", "message": f"image escapes figures/: {target}"}
             )
         elif not path.exists():
             errors.append({"code": "missing-image", "message": f"image not found: {target}"})
@@ -299,7 +271,7 @@ def main() -> None:
         for warning in math_warnings("\n".join(clean_lines[offset:end])):
             warnings.append({"code": "math-unpaired", "page": page, "message": warning})
 
-    report = {
+    return {
         "ok": not errors,
         "errors": errors,
         "warnings": warnings,
@@ -307,16 +279,29 @@ def main() -> None:
         "expected_pages": expected_pages,
         "file": str(note),
     }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--work", required=True)
+    args = ap.parse_args()
+    work = hwlib.workdir(args.work, required=True)
+    hwlib.require_project(work)
+    index = hwlib.read_json(work / hwlib.PROJECT_MARKER)
+    rows = index.get("pages") if isinstance(index, dict) else None
+    if not isinstance(rows, list) or not rows:
+        hwlib.fail("missing page index in project.json")
+    report = check(work / hwlib.DIRS["draft"] / "note.md", len(rows))
     output = work / hwlib.DIRS["checks"] / "mdcheck.json"
     hwlib.write_json(output, report)
     print(
-        f"pages={report['pages']} errors={len(errors)} warnings={len(warnings)} -> {output}"
+        f"pages={report['pages']} errors={len(report['errors'])} warnings={len(report['warnings'])} -> {output}"
     )
-    for error in errors:
+    for error in report["errors"]:
         print(f"  [{error['code']}] {error['message']}")
-    for warning in warnings:
+    for warning in report["warnings"]:
         print(f"  [warn:{warning['code']}] {warning['message']}")
-    raise SystemExit(0 if not errors else 1)
+    raise SystemExit(0 if report["ok"] else 1)
 
 
 if __name__ == "__main__":

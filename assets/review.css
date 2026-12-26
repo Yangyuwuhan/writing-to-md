@@ -15,6 +15,13 @@ nav{position:sticky;top:0;z-index:5;background:#f4f6f3;padding:.5rem 0;border-bo
 #message{color:var(--brand);overflow-wrap:anywhere}
 section{background:white;border:1px solid var(--line);margin:1rem 0;padding:1.3rem;border-radius:12px;scroll-margin-top:7rem}
 section.checked{border-color:#75ac99}.meta{overflow-wrap:anywhere}
+.boundary{margin-top:1rem;padding:.7rem 1rem;background:#eef6f3;border-left:3px solid var(--brand)}
+.edges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:.5rem}
+.edges img{object-fit:cover;object-position:top;max-height:12rem;margin-top:.3rem}
+.edges>div:first-child img{object-position:bottom}
+.edges .excerpt{background:white;padding:.25rem .7rem;max-height:15rem;overflow:auto}
+.edges .excerpt p,.edges .excerpt pre{margin:.35rem 0}
+@media(max-width:650px){.edges{grid-template-columns:minmax(0,1fr)}}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;margin-top:1rem}
 .pair>*{min-width:0;overflow:auto;max-height:82vh;scrollbar-gutter:stable}
 .md{overflow:auto;overflow-wrap:anywhere}.md h1,.md h2,.md h3,.md h4{margin:1.2em 0 .4em}

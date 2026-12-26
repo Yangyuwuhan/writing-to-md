@@ -11,19 +11,15 @@ With --work the given project directory is used; it must be new or empty.
 The project layout is:
 
     <project>/
-      project.json
-      input/          copied scans
-      pages/          page-001.png ... and pages.json
-      pages/context/  preceding pages outside the selection, for reading only
-      transcripts/
-      draft/figures/
-      checks/
-      final/
+      work/project.json   project settings and page index
+      work/input/         copied scans unless --reference is used
+      work/pages/         page-001.png ... and context/ for previous images
+      work/transcripts/   accepted transcripts
+      final/              published by finish
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 import sys
@@ -35,18 +31,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hwlib  # noqa: E402
+from bundle import sha256_file  # noqa: E402
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 MAX_SIDE = 4200
 MIN_LONG_SIDE = 1500
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def ink_ratio(image) -> float:
@@ -137,6 +126,7 @@ def main() -> None:
     ap.add_argument("--name", default=None, help="project name when creating automatically")
     ap.add_argument("--root", default=None, help="parent directory for automatic projects (default: cwd)")
     ap.add_argument("--dpi", type=int, default=300)
+    ap.add_argument("--reference", action="store_true", help="keep normalized pages without copying source files")
     args = ap.parse_args()
 
     if not 72 <= args.dpi <= 600:
@@ -229,7 +219,8 @@ def main() -> None:
                 continue
         selected_file = numbers is None or bool(numbers)
         src = item
-        if selected_file:
+        if selected_file and not args.reference:
+            inbox.mkdir(exist_ok=True)
             src = inbox / item.name
             try:
                 shutil.copy2(item, src)
@@ -277,10 +268,12 @@ def main() -> None:
             }
         )
 
-    pages_json = pages_dir / "pages.json"
+    marker = work / hwlib.PROJECT_MARKER
     hwlib.write_json(
-        pages_json,
+        marker,
         {
+            **hwlib.read_json(marker),
+            "reference": args.reference,
             "dpi": args.dpi,
             "source_total": source_total,
             "inputs": input_records,
@@ -297,7 +290,8 @@ def main() -> None:
                 "near_blank_pages": near_blank,
                 "low_resolution_pages": low_resolution_pages,
                 "warnings": warnings,
-                "pages_json": str(pages_json),
+                "project_file": str(marker),
+                "reference": args.reference,
             },
             ensure_ascii=False,
         )

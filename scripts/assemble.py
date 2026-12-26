@@ -1,81 +1,117 @@
 #!/usr/bin/env python3
-"""Build an anchored draft from current V3 pages and the frozen rule."""
+"""Render an anchored note directly to staging, or cache a draft on explicit request."""
 from __future__ import annotations
+
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
 import sys
-from uuid import uuid4
 
 sys.dont_write_bytecode = True
 
 import hwlib
 import project
-from bundle import sha256_file
+from bundle import figure_file, sha256_file
 from revisions import Journal, now
 
 
-def inputs(work, pages):
-    context = {work / p["previous_image"] for p in project.page_index(work)["pages"]
-               if (p["previous_image"] or "").startswith("pages/context/")}
-    return {path.relative_to(work).as_posix(): sha256_file(path)
-            for path in [work / "rule/rule.json", work / "pages/pages.json", work / "project.json",
-                         *sorted(context),
-                         *(Journal(work, p).path for p in pages),
-                         *(work / "pages" / f"page-{p:03d}.png" for p in pages)]}
+def source_digest(work: Path) -> str:
+    """Identify the exact editable inputs, independent of project location and caches."""
+    work = work.resolve()
+    paths = {work / hwlib.PROJECT_MARKER, work / "work/rule/rule.json", work / "work/rule/RULE.md"}
+    for row in project.page_index(work)["pages"]:
+        number = row["page"]
+        paths.add(Journal(work, number).path)
+        paths.add(work / hwlib.DIRS["pages"] / f"page-{number:03d}.png")
+        if row["previous_image"]:
+            paths.add(work / row["previous_image"])
+    digest = sha256()
+    for path in sorted(paths, key=lambda p: p.as_posix()):
+        if path.resolve() != path:
+            raise ValueError(f"源文件不可使用链接 {path}")
+        digest.update(path.relative_to(work).as_posix().encode("utf8") + b"\0")
+        digest.update(sha256_file(path).encode("ascii"))
+    return digest.hexdigest()
 
 
 def previous_title(work):
-    for folder in ("draft", "final"):
-        try:
-            manifest = project.read(work / folder / "manifest.json")
-        except (OSError, ValueError):
-            continue
-        title = manifest.get("title") if isinstance(manifest, dict) else None
-        if isinstance(title, str) and title.strip():
-            return title.strip()
-    return "手写笔记"
+    try:
+        manifest = project.read(work / "final/manifest.json")
+    except (OSError, ValueError):
+        return "手写笔记"
+    title = manifest.get("title") if isinstance(manifest, dict) else None
+    return title.strip() if isinstance(title, str) and title.strip() else "手写笔记"
 
 
-def build(work, title=None, requested=None):
-    index = project.page_index(work)["pages"]
-    expected = range(1, len(index) + 1)
-    before = inputs(work, expected)
+def render(work: Path, folder: Path, title=None, requested=None, *, cached=None):
+    """Generate the canonical manifest and text. A manual draft can reuse its crops."""
+    pending = project.pending_inputs(work)
+    if pending:
+        raise ValueError(f"存在未提交页稿 {pending}，请先处理 work/incoming/")
+    before = source_digest(work)
+    index = project.page_index(work)
     status, pages, questions = project.inspect(work, requested)
     if not status["ready"]:
         raise ValueError("项目未通过检查 " + json.dumps(status["issues"], ensure_ascii=False))
-    draft = work / "draft"
     fragments, parts = [], []
     for page, (doc, result) in pages.items():
-        result.materialize(work)
+        if cached is None:
+            result.materialize(work, folder / "figures")
         parts.append((f"<!-- page:{page} -->\n\n" + result.markdown.strip("\n")).rstrip("\n"))
-        info = index[page - 1]
-        fragments.append(dict(page=page, file=Journal(work, page).path.name, confidence=doc["confidence"],
-                              source=info["source"], source_page=info.get("source_page"),
-                              source_index=info["source_index"], continuation=result.continuation))
-    if inputs(work, pages) != before:
-        raise ValueError("生成草稿期间输入发生变化，请重新提交")
-    note = draft / "note.md"
+        info = index["pages"][page - 1]
+        fragments.append(dict(page=page, confidence=doc["confidence"], source=info["source"],
+                              source_page=info.get("source_page"), source_index=info["source_index"],
+                              continuation=result.continuation))
     text = "\n\n".join(parts) + "\n"
-    if note.exists() and hwlib.read_text(note) != text:
-        backup = draft / "backups" / uuid4().hex
-        backup.mkdir(parents=True)
-        for name in ("note.md", "manifest.json"):
-            if (draft / name).is_file():
-                shutil.copy2(draft / name, backup / name)
-    hwlib.write_text(note, text)
-    manifest = dict(title=(title or "").strip() or previous_title(work), generated_at=now(), source_note="note.md",
-                    protocol=3, rule=status["rule"], review_mode=status["review_mode"],
+    md_sha256 = sha256(text.encode("utf8")).hexdigest()
+    names = [name for _, result in pages.values() for name in result.boxes]
+    if cached is None:
+        hwlib.write_text(folder / "note.md", text)
+        figures = {name: sha256_file(folder / "figures" / name) for name in names}
+    else:
+        if (cached["source_digest"] != before or cached["md_sha256"] != md_sha256
+                or cached["pages"] != len(pages)):
+            raise ValueError("源稿、原图或草稿已变，请重新运行 flow.py finish")
+        draft = work / hwlib.DIRS["draft"]
+        figures = cached["figures"]
+        if not isinstance(figures, dict) or set(figures) != set(names):
+            raise ValueError("裁图清单与源稿不符，请重新运行 flow.py finish")
+        shutil.copy2(draft / "note.md", folder / "note.md")
+        for name in names:
+            source = figure_file(draft, "figures/" + name)
+            shutil.copy2(source, folder / "figures" / name)
+    manifest = dict(title=(title or "").strip() or previous_title(work), generated_at=now(),
+                    source_note="note.md", protocol=3, rule=status["rule"], review_mode=status["review_mode"],
                     pages=len(pages), fragments=fragments, open_questions=len(questions), questions=questions,
-                    visual_review=status["visual_review"], warnings=status["warnings"], inputs=before,
-                    md_sha256=sha256_file(note),
-                    figures={name: sha256_file(draft / "figures" / name)
-                             for _, result in pages.values() for name in result.boxes})
+                    visual_review=status["visual_review"], warnings=status["warnings"],
+                    boundaries=status["boundaries"], original_inputs=index.get("inputs", []), source_digest=before,
+                    md_sha256=md_sha256, figures=figures)
+    return manifest, pages
+
+
+def check_current(work: Path, manifest: dict) -> None:
+    if source_digest(work) != manifest["source_digest"] or project.pending_inputs(work):
+        raise ValueError("源稿、规则或原图已变，请重新运行 flow.py finish")
+
+
+def build(work, title=None, requested=None):
+    """Optional two-step CLI. Normal finish keeps no draft or diagnostic report."""
+    work = work.resolve()
+    draft = work / hwlib.DIRS["draft"]
+    if draft.resolve() != draft:
+        raise ValueError("草稿目录不可使用链接")
+    note = draft / "note.md"
+    if note.exists():
+        prior = hwlib.read_json(draft / "manifest.json")
+        if not isinstance(prior, dict) or prior.get("md_sha256") != sha256_file(note):
+            raise ValueError(f"草稿已被手动修改，请先将 {note} 移到其他位置保存")
+    manifest, _ = render(work, draft, title, requested)
+    check_current(work, manifest)
     hwlib.write_json(draft / "manifest.json", manifest)
-    hwlib.write_text(work / "checks/questions.md", project.questions_text(questions))
-    return dict(draft=str(note), pages=len(pages), open_questions=len(questions),
-                warnings=status["warnings"], visual_review=status["visual_review"])
+    return dict(draft=str(note), pages=manifest["pages"], open_questions=manifest["open_questions"],
+                warnings=manifest["warnings"], visual_review=manifest["visual_review"])
 
 
 if __name__ == "__main__":

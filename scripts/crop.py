@@ -8,8 +8,8 @@ Usage:
         --out checks/zoom-page-003.png --scale 2 --max-side 2200
 
 Coordinates are image pixels with the origin at the top-left.  --bbox-norm uses
-0-1000 normalized coordinates.  Figures must go under draft/figures; review
-crops may go under checks.  The output is always PNG.
+0-1000 normalized coordinates. --out is relative to work/.cache/.
+Figures go under draft/figures, review crops under checks. Always PNG.
 """
 from __future__ import annotations
 
@@ -70,10 +70,11 @@ def output_path(work: Path, value: str) -> Path:
     raw = Path(value)
     if raw.is_absolute():
         hwlib.fail("--out must be relative to the project")
-    out = (work / raw).resolve()
-    if not hwlib.is_within(out, work):
+    cache = work / "work/.cache"
+    out = (cache / raw).resolve()
+    if not out.is_relative_to(cache) or ".." in raw.parts:
         hwlib.fail("--out must stay inside the project")
-    relative = out.relative_to(work)
+    relative = out.relative_to(cache)
     parts = relative.parts
     if len(parts) < 2 or parts[0] not in {"draft", "checks"}:
         hwlib.fail("--out must be under draft/figures/ or checks/")

@@ -25,7 +25,7 @@ class Selection(unittest.TestCase):
         self.work = self.root / "笔记"
 
     def index(self):
-        return json.loads((self.work / "pages/pages.json").read_bytes())
+        return json.loads((self.work / "work/project.json").read_bytes())
 
     def test_pdf_ranges(self):
         pdf = self.root / "book.pdf"
@@ -52,7 +52,7 @@ class Selection(unittest.TestCase):
         self.assertEqual([r["source_index"] for r in rows], [2, 3, 7])
         self.assertEqual([r["previous_source_page"] for r in rows], [1, 2, 6])
         self.assertEqual([r["previous_image"] for r in rows], [
-            "pages/context/source-000001.png", "pages/page-001.png", "pages/context/source-000006.png"])
+            "work/pages/context/source-000001.png", "work/pages/page-001.png", "work/pages/context/source-000006.png"])
         for r in rows:
             with Image.open(self.work / r["previous_image"]) as image:
                 self.assertAlmostEqual(image.getpixel((0, 0))[0], 20 * r["previous_source_page"], delta=2)
@@ -69,13 +69,13 @@ class Selection(unittest.TestCase):
         a, middle, b = data["pages"]
         self.assertEqual(data["source_total"], 5)
         self.assertEqual([r["file"] for r in data["inputs"]], ["2.tif", "10.png"])
-        self.assertFalse((self.work / "input/1.jpg").exists())
+        self.assertFalse((self.work / "work/input/1.jpg").exists())
         self.assertEqual([(r["source"], r["source_page"]) for r in (a, b)],
                          [("2.tif", 1), ("10.png", 1)])
         self.assertEqual([(r["previous_source"], r["previous_source_page"]) for r in (a, b)],
                          [("1.jpg", 1), ("2.tif", 3)])
-        self.assertEqual((middle["source_page"], middle["previous_image"]), (2, "pages/page-001.png"))
-        with Image.open(self.work / "pages/page-002.png") as image:
+        self.assertEqual((middle["source_page"], middle["previous_image"]), (2, "work/pages/page-001.png"))
+        with Image.open(self.work / "work/pages/page-002.png") as image:
             self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))
         self.assertNotIn("near-blank", {w["kind"] for w in data["warnings"]})
         with Image.open(self.work / b["previous_image"]) as image:
@@ -92,7 +92,7 @@ class Selection(unittest.TestCase):
         self.assertIsNone(page["previous_image"])
         self.assertIsNone(page["previous_source"])
         self.assertIsNone(page["previous_source_page"])
-        self.assertFalse((self.work / "pages/context").exists())
+        self.assertFalse((self.work / "work/pages/context").exists())
 
 
 if __name__ == "__main__":

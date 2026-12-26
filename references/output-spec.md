@@ -10,11 +10,11 @@
 | 用户 | 每个模块的完整示例和排版说明 | [GUIDE.md](../rules/study/GUIDE.md) | [GUIDE.md](../rules/daily/GUIDE.md) |
 | 支持结构化输出的宿主 | 可选的 JSON Schema 2020-12 | [schema.json](../rules/study/schema.json) | [schema.json](../rules/daily/schema.json) |
 
-实际转录只需项目里的 `rule/RULE.md`。`start` 将选中的模块和局部设置合并为 `rule/rule.json`，同时写入上述三份资料。程序按该快照校验并渲染，后续修改用户库不会回写旧项目。Schema 只覆盖结构，公式边界、坐标顺序、表格源码和排版仍由程序检查。
+转录时读项目里的 `work/rule/RULE.md`。`start` 同时将模块和局部设置保存为 `work/rule/rule.json`，程序按该快照校验并渲染。后续修改用户库不会改变旧项目。`GUIDE.md` 和 `schema.json` 留在规则库中。Schema 只覆盖结构，公式边界、坐标顺序、表格源码和排版仍由程序检查。
 
 ## Agent 提交的页稿
 
-一页一个 UTF-8 数组，保存在 `incoming/page-NNN.json`。以下是一页「学习」规则的示例。
+`start` 和 `context` 在顶层返回 `page_list`，`plan` 在 `assignments` 的每个任务内返回各自的 `page_list`。逐页按 `images` 顺序先看上一原稿页（如有），再看当前页。只把当前页写到 `output_file`，即 `work/incoming/page-NNN.json`。`NNN` 是从 1 开始的项目页号，至少三位。一页一个 UTF-8 JSON 数组，以下是「学习」规则的示例。
 
 ```json
 [
@@ -182,17 +182,23 @@ python scripts/flow.py start --input "../会议.pdf" --work "../会议笔记" --
 
 ## 文件保存在哪里
 
-| 项目内路径 | 内容 |
-| --- | --- |
-| `project.json`、`rule/` | 项目选项、审核模式及创建时的规则快照 |
-| `input/`、`pages/` | 原稿文件副本、选中页的 PNG 和页码索引。额外的上一页原图存入 `pages/context/` |
-| `incoming/page-NNN.json` | Agent 写入的源数组，提交后不会自动跟随版本恢复、改框或交互校对 |
-| `transcripts/page-NNN.doc.json` | 当前规范页。程序生成 `version`、`page`、`blocks`、`confidence`，未提供置信度时为 `null` |
-| `history/` | 版本、校验退回记录和目视登记 |
-| `draft/`、`checks/` | 渲染草稿、裁图、检查报告及按需生成的对照材料 |
-| `metrics/` | 本地命令耗时与汇总 |
-| `final/` | 可独立交付的 `README.md`、`note.md`、`review.md`、`manifest.json` 和 `figures/` |
+V3.3 的 `--work` 指向项目根目录。`work/` 保存可续做的资料，`final/` 保存最近一次成功交付的结果。
 
-正文锚点 `<!-- page:N -->` 使用项目页号。`manifest.json` 的 `fragments` 记录原文件名、文件内页号 `source_page`、原稿连续页号 `source_index` 和续写标记。`questions` 记录页码、块路径、类型、说明及可选的 `box`。`visual_review` 记录应复核、已登记和未登记范围。
+| 相对项目根目录的路径 | 内容与生成时机 |
+| --- | --- |
+| `work/project.json`、`work/rule/` | 项目选项、页图索引、分工边界和规则快照。`plan` 只保存边界，任务列表随命令返回 |
+| `work/input/` | 含选中页的原文件副本。`start --reference` 跳过复制 |
+| `work/pages/` | 选中页的 PNG。选区外的上一页原图存入 `work/pages/context/`，两种导入方式均保留页图 |
+| `work/incoming/page-NNN.json` | 待提交或退回的页数组。默认接收成功后移除未再改动的临时稿。`batch --dir` 保留外部文件 |
+| `work/transcripts/page-NNN.doc.json` | 每页一份当前规范页，包含 `blocks`、版本及校验信息 |
+| `work/history/page-NNN/` | 修订时归档旧稿 `vNNNN.json`，目视登记时写入 `checked.json`。仅 `--debug` 项目保留 `raw/` 原始提交和 `rejected/` 校验退回记录 |
+| `work/.cache/draft/`、`work/.cache/checks/` | 按需生成的选页 Markdown、裁图、对照页及检查材料。常规 `finish` 不留整稿缓存 |
+| `work/metrics/` | 仅 `start --debug` 启用命令事件和[统计汇总](testing.md#统计口径) |
+| `work/backups/` | `finish --force` 重建交付包时备份旧包 |
+| `final/` | 一起交付 `README.md`、`note.md`、`review.md`、`manifest.json` 和 `figures/` |
+
+**修订页稿**　规范页的 `version` 表示格式版本，`revision` 表示该页的修订号。`page` 为项目页号，未提供的 `confidence` 为 `null`。改框、恢复或交互校对后，取最新规范页的 `blocks` 数组作为下一次提交的起点。勿直接修改规范页或提交整个对象。
+
+**核对交付包**　正文锚点 `<!-- page:N -->` 使用项目页号。`final/manifest.json` 的 `fragments` 记录原文件名、文件内页号 `source_page`、原稿连续页号 `source_index` 和续写标记。`questions` 记录页码、块路径、类型、说明及可选的 `box`。`boundaries` 列出分工交接的项目页对，`visual_review` 记录应复核、已登记、未登记及仍需复核的页。
 
 仅选部分页时，项目里仍可能有整份 PDF 和选页范围外的上一页原图。对外分享前检查 `final/` 中的文件名、裁图和疑点说明。需要继续改稿时保留完整项目。

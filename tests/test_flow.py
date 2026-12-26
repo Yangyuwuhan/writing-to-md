@@ -24,7 +24,7 @@ class Workflow(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.scans = self.root / "scans"
         self.scans.mkdir()
         self.work = self.root / "笔记"
@@ -40,7 +40,7 @@ class Workflow(unittest.TestCase):
         return result.stderr if error else json.loads(result.stdout)
 
     def save(self, page, data):
-        target = self.work / "incoming" / f"page-{page:03d}.json"
+        target = self.work / "work/incoming" / f"page-{page:03d}.json"
         target.write_bytes(encoded(data))
         return target
 
@@ -59,7 +59,7 @@ class Workflow(unittest.TestCase):
         response = self.basic()
         self.assertNotIn("review", response)
         quick = self.cmd("finish", "--title", "课堂笔记")
-        self.assertFalse((self.work / "checks/visual-review.html").exists())
+        self.assertFalse((self.work / "work/.cache/checks/visual-review.html").exists())
         self.assertEqual(quick["visual_review"], dict(mode="quick", required=[], checked=[], pending=[],
                                                        unreviewed=[1,2,3,4]))
         self.assertEqual(quick["open_questions"], 2)
@@ -76,7 +76,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(project.read(output/"manifest.json")["review_mode"], "quick")
         self.cmd("review","--checked","1-4")
         self.assertEqual(self.cmd("finish","--force","--review-mode","full")["visual_review"]["checked"], [1,2,3,4])
-        self.assertEqual(len(list(self.work.glob("final.backup-*"))), 1)
+        self.assertEqual(len(list((self.work / "work/backups").glob("final-*"))), 1)
         self.assertEqual(project.read(output/"manifest.json")["title"], "课堂笔记")
         self.assertTrue((output/"README.md").read_text(encoding="utf8").startswith("# 课堂笔记\n"))
 
@@ -100,7 +100,9 @@ class Workflow(unittest.TestCase):
     def test_release_checks_manifest_and_copied_bytes(self):
         self.basic()
         self.cmd("finish")
-        manifest = self.work / "draft/manifest.json"
+        self.assertFalse((self.work / "work/.cache").exists())
+        run("assemble.py", "--work", self.work)
+        manifest = self.work / "work/.cache/draft/manifest.json"
         original = manifest.read_bytes()
         manifest.write_bytes(encoded(dict(project.read(manifest), figures={})))
         result = run("finalize.py", "--work", self.work, "--force", expect=2)
@@ -122,12 +124,12 @@ class Workflow(unittest.TestCase):
         ):
             finalize.main()
         self.assertIn("裁图复制校验失败", stderr.getvalue())
-        self.assertFalse(list(self.work.glob(".final-tmp-*")))
-        self.assertFalse(list(self.work.glob("final.backup-*")))
+        self.assertFalse(list((self.work/"work").glob(".build-*")))
+        self.assertFalse(list((self.work / "work/backups").glob("final-*")))
         self.assertEqual(len(list((self.work / "final/figures").glob("*.png"))), 2)
 
     def test_focused_reframe_invalidation_and_restore(self):
-        response = self.basic("--review-mode","focused")
+        response = self.basic("--review-mode","focused","--debug")
         self.assertEqual([p["page"] for p in response["review"]["pages"]],[2,3,4])
         self.cmd("finish","--review-mode","quick",error=True)
         self.cmd("review","--checked","1",error=True)
@@ -144,13 +146,13 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.cmd("status")["visual_review"]["pending"],[3])
         self.cmd("review","--checked","3")
         self.assertTrue(self.cmd("finish","--force")["released"])
-        stats = project.read(self.work/"metrics/summary.json")
+        stats = project.read(self.work/"work/metrics/summary.json")
         self.assertEqual((stats["revisions"],stats["reframes"],stats["doubts"]),(2,1,2))
         self.assertGreater(stats["markdown_bytes"],0)
         self.assertNotIn("tokens",stats)
 
     def test_full_and_archives(self):
-        response = self.basic("--review-mode","full")
+        response = self.basic("--review-mode","full","--debug")
         self.assertEqual(len(response["review"]["pages"]),4)
         self.cmd("review","--checked","1-4")
         self.cmd("finish","--review-mode","focused",error=True)
@@ -176,8 +178,8 @@ class Workflow(unittest.TestCase):
         self.cmd("page","--page","1","--force","--file",self.save(1,["替换"]))
         self.assertEqual(self.cmd("status")["visual_review"]["pending"],[1])
         self.assertEqual(journal.read(1)[0][journal.path.name], first)
-        original_image = self.work / "pages/page-001.png"
-        original_image.write_bytes((self.work/"pages/page-002.png").read_bytes())
+        original_image = self.work / "work/pages/page-001.png"
+        original_image.write_bytes((self.work/"work/pages/page-002.png").read_bytes())
         self.cmd("review","--checked","1",error=True)
         self.cmd("finish",error=True)
 
@@ -185,7 +187,7 @@ class Workflow(unittest.TestCase):
         library = self.root / "lib"
         raw = dict(rulebook.library(library)["rules"]["daily"],id="diary",color="none")
         rulebook.save_rule(raw,{},library)
-        self.cmd("start","--input",self.scans,"--rule","diary","--library",library)
+        self.cmd("start","--input",self.scans,"--rule","diary","--library",library,"--debug")
         rulebook.save_rule(dict(raw,color="markers"),{},library)
         self.assertEqual(project.snapshot(self.work)["color"],"none")
         for n, bad in enumerate(({"math":"x"},{"figure":[0,0,3,3]},{"table":[["a"]]},{"old":"x"}),1):
@@ -197,7 +199,7 @@ class Workflow(unittest.TestCase):
         self.cmd("finish")
         self.assertEqual(self.cmd("metrics")["first_success_rate"],0.0)
         self.assertNotIn("【【", (self.work/"final/note.md").read_text(encoding="utf8"))
-        (self.work/"transcripts/page-001.md").write_text("正文", encoding="utf8")
+        (self.work/"work/transcripts/page-001.md").write_text("正文", encoding="utf8")
         self.assertFalse(self.cmd("status")["ready"])
 
 

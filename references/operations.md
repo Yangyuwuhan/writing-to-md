@@ -18,14 +18,16 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 ```
 
 - `--input` 接受 PDF、PNG、JPG/JPEG、WEBP、TIF/TIFF、BMP 或目录。目录只读顶层，文件名按数字自然排序，例如 `2.png` 在 `10.png` 之前。PDF 和多帧图片按页或帧展开。检查返回的页数及 `warnings`，尤其注意被忽略的文件和近空白页。
-- `--work` 指向新目录或空目录。原件副本放入 `input/`，页图放入 `pages/`。工作目录不要和原稿或 Skill 目录混用。已经有 V3 项目时直接查状态。
+- `--work` 指向新目录或空目录。原件副本放入 `work/input/`，页图放入 `work/pages/`。工作目录不要和原稿或 Skill 目录混用。后续命令始终传项目根目录，不要传其下的 `work/`。V3.2 及更早的工作目录用原版本续做，旧交付包仍可独立打开。
 - 按需替换 `--rule study` 或加 `--review-mode focused`、`--review-mode full`。创建时会保存规则和模块快照。后续改用户库不会改变该项目。
+- 大 PDF 不想保留额外副本时，给 `start` 加 `--reference`。两种模式都保留实际使用的 PNG，包括选区外的上一页。引用模式下，外部原件移动或变化时 `status` 的 `source_warnings` 会提示，仍可用导入时的页图继续工作。
+- 需要记录每次提交和运行耗时时，给 `start` 加 `--debug`。默认只保留当前稿、修订历史和必要的复核记录。
 
 ## 选页与跨页衔接
 
 `start --pages` 使用原稿页号，目录内所有文件按自然顺序连续计页，从 1 开始。选页自动去重并按原稿顺序排列。后续命令都用从 1 重新编号的**项目页号**。
 
-选页时只生成所选页及其上一页的页图。工作目录的 `input/` 仍保留涉及的完整源文件，例如整份 PDF。分享转录结果时只发送 `final/`。
+选页时只生成所选页及其上一页的页图。默认的 `work/input/` 仍保留涉及的完整源文件，例如整份 PDF。分享转录结果时只发送 `final/`。
 
 ```bash
 python scripts/flow.py start --input "../课堂.pdf" --work "../课堂选页" --pages "2-3,5"
@@ -34,13 +36,32 @@ python scripts/flow.py context --work "../课堂选页" --pages "1,3"
 
 | 项目页 | 依次查看的原稿页 | 只写当前页 |
 | --- | --- | --- |
-| 1 | 1、2 | `incoming/page-001.json` |
-| 2 | 2、3 | `incoming/page-002.json` |
-| 3 | 4、5 | `incoming/page-003.json` |
+| 1 | 1、2 | `work/incoming/page-001.json` |
+| 2 | 2、3 | `work/incoming/page-002.json` |
+| 3 | 4、5 | `work/incoming/page-003.json` |
 
 `start` 返回全部任务，`context` 可重取指定页的任务。处理每页的模型都要读 `rule_document`，按 `page_list` 对应条目的 `images` 顺序实际看图。除原稿首页外，第一张是紧邻的上页，可能超出选页范围。只把最后一张的内容写入 `output_file`。并行时每个模型都要拿到自己的完整条目和规则，分工的首张同样适用。
 
 确认上页未写完时，在当前页首块加 `"continuation":true`。保留原稿已有标签，衔接不清用 `doubt` 记录。见[页稿格式](output-spec.md#续写和疑点定位)及[只转录续写页](../tests/notebooks/README.md#只转录续写页)。
+
+## 连续分页与边界复核
+
+主代理先规划再分发，例子使用 5 个可并行工作的代理。命令输出 JSON，子代理由宿主调度。
+
+```bash
+python scripts/flow.py plan --work "../笔记项目" --workers 5
+```
+
+1. 想先看分组可加 `--dry-run`。正式规划只在 `work/project.json` 写入分工边界。一次只由主代理安排分工，前一轮结束后再重新规划。
+2. 把 `assignments` 中的每个完整条目交给该 `round` 的对应 `worker`。它含 `pages`、`rule_document`、`instructions` 与 `page_list`，每页均有原图顺序和输出路径。子代理只写自己的文件，主代理统一提交。
+3. 100 页分 5 组时，每组 20 页。第 2 组从第 21 页起，先看第 20 页原图。续做时跳过已有规范页 `saved` 和待提交页 `incoming`，原有任务被切成若干连续段时可能分多轮执行。用 `status` 另查损坏或退回的稿件。
+4. `boundaries` 只连接相邻的原稿页。分组中途接手的页与已有稿件之间也需要核对。若跳选原稿 3、5 页，第 5 页看第 4 页原图，两份转录稿之间不建边界。
+
+```bash
+python scripts/flow.py review --work "../笔记项目" --boundaries --open
+```
+
+两侧提交后可用此命令只打开分工交接处，省略 `--open` 生成静态对照。核对上一页末尾和下一页开头是否重抄、漏抄、漏标续写，确认题号、标签、公式和符号。按实际查看的页面逐页登记。每条边界两侧都登记后才完成该对复核，一侧的页稿或原图变动会使两侧登记失效。即使遗漏 `continuation`，重点和完整模式仍会要求核对。快速模式可主动查看。
 
 ## 提交和续做
 
@@ -51,13 +72,15 @@ python scripts/flow.py batch --work "../笔记项目"
 python scripts/flow.py status --work "../笔记项目"
 ```
 
-`batch` 默认扫描 `incoming/` 下的 `page-NNN.json`，**不会自动跳过已接收的页**。用 `--dir` 可改用另一个页数组目录。某一页失败不撤销同批其他成功页，先看 `submitted` 和 `failed`。若出现 `review_error`，先核实哪些页已经接收，再单独生成复核材料。
+`batch` 默认扫描 `work/incoming/` 下的 `page-NNN.json`，接收成功且文件未被改动时移除临时稿。退回或尚未提交的文件会保留。用 `--dir` 可提交外部页数组目录，程序保留外部原稿。某一页失败不撤销同批其他成功页，先看 `submitted` 和 `failed`。若出现 `review_error`，先核实哪些页已经接收，再单独生成复核材料。
 
 | 状态字段 | 如何处理 |
 | --- | --- |
 | `completed`、`pending`、`issues` | 顶层 `pending` 是未通过当前页检查的页。结合 `issues` 区分缺稿、缺图和无效稿件 |
+| `incoming` | 本地尚未接收的页数组，先修订或提交，再交付 |
+| `boundaries`、`pending_boundaries` | 已记录的交接页对和仍未完成两侧复核的页对。快速模式仅供参考 |
 | `continuations` | 首块标记为续写的项目页号 |
-| `ready` | 表示当前项目的页级检查结果。最终格式检查和目视复核要求由 `finish` 确认 |
+| `ready` | 为真表示当前页级检查已通过且没有待提交页稿。最终格式检查和目视复核要求由 `finish` 确认 |
 | `visual_review.pending` | 当前模式下还需要目视复核并登记的页 |
 | `visual_review.unreviewed` | 所有未登记页。快速审核下非空也可以交付 |
 
@@ -68,7 +91,7 @@ python scripts/flow.py batch --work "../笔记项目" --pages "2,5-7"
 python scripts/flow.py batch --work "../笔记项目" --pages "4" --force
 ```
 
-也可用 `python scripts/flow.py page --work "../笔记项目" --page 3 --file "../笔记项目/incoming/page-003.json"` 提交单页。省略 `--file` 时从标准输入读取。已知图表数时，单页可加 `--figures 2 --tables 1`，批量用 `--figures "3=2" --tables "3=1"`。插图按不同裁框计，表格按块计，含流程图和裁切表格。裁切表格不重复计入插图。
+也可用 `python scripts/flow.py page --work "../笔记项目" --page 3 --file "../笔记项目/work/incoming/page-003.json"` 提交单页。省略 `--file` 时从标准输入读取。已知图表数时，单页可加 `--figures 2 --tables 1`，批量用 `--figures "3=2" --tables "3=1"`。插图按不同裁框计，表格按块计，含流程图和裁切表格。裁切表格不重复计入插图。
 
 ## 审核与交付
 
@@ -76,17 +99,17 @@ python scripts/flow.py batch --work "../笔记项目" --pages "4" --force
 python scripts/flow.py finish --work "../笔记项目" --title "学习笔记"
 ```
 
-`finish` 从 `transcripts/` 的当前规范页重新生成草稿，执行检查后交付。只修改 `incoming/` 未重交的内容不会生效，直接修改 `draft/note.md` 也不会保留。
+`finish` 从 `work/transcripts/` 生成临时交付包和裁图，检查后发布。只要 `work/incoming/` 还有未提交页稿就会暂停交付。
 
 | 模式 | 自动检查通过后，还需核对哪些页 |
 | --- | --- |
 | `quick` 默认 | 无。疑点和警告仍写入报告 |
-| `focused` | 含 `doubt`、页级警告、裁图或续写标记的页。成稿检查可能再补充需要复核的页 |
+| `focused` | 含 `doubt`、页级警告、裁图、续写标记的页及分工边界两侧。成稿检查可能再补充需要复核的页 |
 | `full` | 全部页，含空白页 |
 
 可以在 `finish` 临时加 `--review-mode focused` 或 `--review-mode full` 提高等级，不能降级。重试要带上相同的选项，`status` 显示的仍是项目原设定。
 
-重点或完整模式下，若 `batch` 已返回 `review.preview`，可以在交付前打开它，先完成下列复核步骤。若 `finish` 提示待目视复核，打开更新后的 `checks/visual-review.html`，对照原页、文字、裁框和版本差异。需要重新生成指定页对照时可用以下命令。
+重点或完整模式下，若 `batch` 已返回 `review.preview`，可以在交付前打开它，先完成下列复核步骤。若 `finish` 提示待目视复核，打开更新后的 `work/.cache/checks/visual-review.html`，对照原页、文字、裁框和版本差异。需要重新生成指定页对照时可用以下命令。
 
 ```bash
 python scripts/flow.py review --work "../笔记项目" --pages "2,4"
@@ -98,13 +121,13 @@ python scripts/flow.py review --work "../笔记项目" --pages "2,4"
 python scripts/flow.py review --work "../笔记项目" --checked "2,4"
 ```
 
-快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改当前页图、上一页图、规则快照后，原登记会失效。新面板只显示本次选页，其他页有效的登记会保留。
+快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改当前页图、上一页图、规则快照后，原登记会失效。新面板只显示本次选页，未受影响页的登记会保留。
 
-本次返回 `released: true` 后交付整个 `final/`。已有 `final/` 时，确需重建才给 `finish` 加 `--force`。未指定 `--title` 时会沿用上次的标题。成功替换前，旧包会改名为 `final.backup-时间戳`。本次被拦截时不要把旧包当作新结果。
+本次返回 `released: true` 后交付整个 `final/`。已有 `final/` 时，确需重建才给 `finish` 加 `--force`。未指定 `--title` 时会沿用上次的标题。成功替换前，旧包会改名为 `work/backups/final-时间戳`。本次被拦截时不要把旧包当作新结果。
 
 ## 交互校对
 
-`checks/visual-review.html` 是只读快照。需要亲自改字、登记或使用系统阅读器时，在项目所在电脑运行下列命令。可加 `--pages "2,4"` 限定项目页。
+`work/.cache/checks/visual-review.html` 是只读快照。需要亲自改字、登记或使用系统阅读器时，在项目所在电脑运行下列命令。可加 `--pages "2,4"` 限定项目页。
 
 ```bash
 python scripts/flow.py review --work "../笔记项目" --open
@@ -113,9 +136,9 @@ python scripts/flow.py review --work "../笔记项目" --open
 `--open` 启动本机服务并打开浏览器。换成 `--serve` 时，按终端打印的地址自行打开。校对期间保持终端运行，结束时按 Ctrl+C。
 
 1. 展开上一页核对衔接，点击原图放大。有 `doubt_box` 的疑点会显示框选范围和局部图。简易预览支持标题、粗体、引用和普通表格，公式、流程图及复杂表格保留源码。
-2. 点击「用默认阅读器打开」查看选页汇总 `draft/review-pages.md`。这是临时副本，外部编辑不会写回项目。
+2. 点击「用默认阅读器打开」查看选页汇总 `work/.cache/draft/review-pages.md`。这是临时副本，外部编辑不会写回项目。
 3. 对照原稿，在疑点处保存改字或保留原文，解决该项。空正文要先补字。含子块或裁图的疑点如需修改，按[提交和续做](#提交和续做)重交该页。看不清时可以保留疑点。
-4. 每次解决疑点都会保存新版本。重新核对后点击「确认本页已核对」。面板不会回写 `incoming/`，继续修订请从当前规范页的 `blocks` 开始。
+4. 每次解决疑点都会保存新版本。重新核对后点击「确认本页已核对」。面板不会回写 `work/incoming/`，继续修订请从当前规范页的 `blocks` 开始。
 5. 执行 `finish` 生成交付包。已有 `final/` 且确定要重建时加 `--force`。
 
 ## 改框与恢复
@@ -133,9 +156,9 @@ python scripts/flow.py history --work "../笔记项目" --page 4
 python scripts/flow.py restore --work "../笔记项目" --page 4 --revision 1 --force
 ```
 
-改框与恢复都会更新当前规范页，**不会回写 `incoming/`**。接着改字时，从当前 `transcripts/page-004.doc.json` 取出 `blocks` 数组作为新的 `incoming/page-004.json`，编辑后只重交该页。不要直接覆盖规范页或把整个规范页对象拿去提交。
+改框与恢复都会更新当前规范页，**不会回写 `work/incoming/`**。接着改字时，从当前 `work/transcripts/page-004.doc.json` 取出 `blocks` 数组作为新的 `work/incoming/page-004.json`，编辑后只重交该页。不要直接覆盖规范页或把整个规范页对象拿去提交。
 
-`history/page-NNN/vNNNN/` 保存各版本，普通提交含 `source.json`、规范页和 `meta.json`。校验退回的源稿和原因在同页 `rejected/`。统计可查 `python scripts/flow.py metrics --work "../笔记项目"`，口径见[测试方法](testing.md)。
+首次只保存当前页。修改时，旧稿和版本信息归档到 `work/history/page-NNN/vNNNN.json`。默认重复提交相同内容和置信度时沿用原版本。需要详细的原始提交和退回记录时，建项目时启用 `--debug`。统计可查 `python scripts/flow.py metrics --work "../笔记项目"`，口径见[测试方法](testing.md)。
 
 ## 归档、拆分与合并
 
@@ -149,4 +172,4 @@ python scripts/package.py merge "../资料库/上篇" "../资料库/下篇" --ti
 
 合并至少需要两份交付包。拆分和合并会重排页码、重写图片路径及脚注引用，同步疑点和复核范围。原包保留。
 
-`python scripts/cleanup.py --work "../笔记项目"` 默认只预演。实际清理会移除页图、当前规范页、草稿和复核材料，影响后续编辑。需要继续改稿时保留完整项目。
+`python scripts/cleanup.py --work "../笔记项目"` 默认只预演。加 `--apply` 会校验交付包、当前源稿与待提交文件，仅清除 `work/.cache/` 内已知的预览和检查产物。页图、规范页、复核登记、版本、原稿副本和旧交付包保留。先关闭交互校对，另存需要的预览文件。清理后要新登记复核，请重新生成对照。

@@ -5,33 +5,33 @@ from difflib import unified_diff
 from hashlib import sha256
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
 
 import document
 import hwlib
+from bundle import sha256_file
 from project import page_index, page_warnings, page_context
 import review_markdown
 from revisions import Journal, encoded, now
 
 
-def file_hash(path):
-    digest = sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def signature(work, journal, index):
+    """Bind a review to this page and both sides of its own handoffs."""
+    pages = work / hwlib.DIRS["pages"]
     names = [journal.folder / name for name in journal.names]
-    names += [work / "rule/rule.json", work / "pages" / (journal.stem + ".png")]
+    names += [work / "work/rule/rule.json", pages / (journal.stem + ".png")]
     item = index["pages"][journal.page-1]
     if item["previous_image"]:
         names.append(work / item["previous_image"])
-    return dict(revision=max(journal.versions(), default=0),
-                source_index=item["source_index"],
-                files={p.name: file_hash(p) if p.exists() else None for p in names})
+    boundaries = [pair for pair in index["boundaries"] if journal.page in pair]
+    for left, right in boundaries:
+        neighbor = Journal(work, left if journal.page == right else right)
+        names.extend([neighbor.path, pages / (neighbor.stem + ".png")])
+    return dict(revision=journal.current() or 0,
+                source_index=item["source_index"], boundaries=boundaries,
+                files={p.name: sha256_file(p) if p.is_file() else None for p in dict.fromkeys(names)})
 
 
 def load_record(path):
@@ -61,8 +61,11 @@ def confirm(work, pages):
     index = page_index(work)
     for page in pages:
         journal = Journal(work, page)
-        observed = load_record(work / "checks" / "visual" / (journal.stem + ".json"))
-        if observed.get("signature") != signature(work, journal, index):
+        observed = load_record(work / hwlib.DIRS["checks"] / "visual" / (journal.stem + ".json"))
+        stamp = signature(work, journal, index)
+        if None in stamp["files"].values():
+            raise ValueError(f"p{page} 缺少页稿或原图，请补齐分工边界两侧的资料后重新复核")
+        if observed.get("signature") != stamp:
             raise ValueError(f"p{page} 未生成对照，或源稿、样式、原图已变。请重新 review 并看图复核")
         records.append((journal.root / "checked.json", dict(observed, checked_at=now())))
     for path, record in records:
@@ -88,14 +91,11 @@ def reminders(text, counts):
 
 
 def changes(journal, stamp, current):
-    latest = stamp["revision"]
-    if not latest:
+    if stamp["revision"] <= 1:
         return ""
     name = journal.path.name
     try:
-        _, info = journal.read(latest)
-        saved = info["files"].get(name) == stamp["files"][name]
-        prior = latest - 1 if saved else latest
+        prior = max((n for n in journal.versions() if n < stamp["revision"]), default=0)
         if not prior:
             return ""
         files, _ = journal.read(prior)
@@ -181,11 +181,73 @@ def panel(sections, pages, live):
             + "\n".join(sections) + "</body></html>\n")
 
 
+def image_url(path):
+    """Static and live pages share the same checks-relative image URLs."""
+    return Path(os.path.relpath(path, hwlib.DIRS["checks"])).as_posix()
+
+
+def boundary_comparison(work, index, pairs, style):
+    """Show the end and start together even when only one page was selected."""
+    comparisons, images = [], []
+    for left, right in pairs:
+        original = page_context(work, index["pages"][right-1])["images"]
+        images.extend(original)
+        sides = []
+        for page, image in zip((left, right), original):
+            item = index["pages"][page-1]
+            src = image_url(Path(image).relative_to(work))
+            side = "页末" if page == left else "页首"
+            path = Journal(work, page).path
+            if not path.is_file():
+                text = "此页尚未提交，请补齐后重新核对两页。"
+            else:
+                # Select whole paragraphs before rendering. Never cut through
+                # a span or hide the beginning of a formula behind color tags.
+                blocks = document.read_page(path, page)["blocks"]
+                plain = document.Page(blocks, dict(style, color="none"), page)
+                body = plain.markdown.split("\n\n[^", 1)[0].strip()
+                lines = body.split("\n\n")
+                text = "\n\n".join(lines[-4:] if page == left else lines[:3]) or "（空白页）"
+                if len(text) > 800:
+                    text = "…" + text[-800:] if page == left else text[:800] + "…"
+            sides.append(
+                f'<div><a href="{src}" target="_blank" rel="noopener">第 {page} 页 · {side}（查看原图）'
+                f'<img loading="lazy" src="{src}" alt="原稿第 {item["source_index"]} 页{side}" '
+                f'style="aspect-ratio:{5*item["width"]}/{item["height"]}"></a>'
+                f'<div class="md excerpt">{review_markdown.render(text)}</div></div>')
+        comparisons.append(
+            f'<div class="boundary"><h3>分工边界 · 第 {left} 页与第 {right} 页</h3>'
+            '<div class="muted">对照两页衔接处，检查漏抄、重复、标签和公式。修改任一页后需重新核对两页。</div>'
+            f'<div class="edges">{"".join(sides)}</div></div>')
+    return "".join(comparisons), list(dict.fromkeys(images))
+
+
+def write_markdown(work, results):
+    path = work / hwlib.DIRS["draft"] / "review-pages.md"
+    sections = (f"<!-- page:{r.page} -->\n\n{r.markdown}" for r in results)
+    hwlib.write_text(path, "\n\n".join(sections).rstrip("\n") + "\n")
+    return path
+
+
+def export_markdown(work, pages, style):
+    """Prepare only the selected pages for the live viewer's Open command."""
+    index = page_index(work)
+    results = []
+    for page in pages:
+        page_context(work, index["pages"][page-1])
+        doc = document.read_page(Journal(work, page).path, page)
+        result = document.Page(doc["blocks"], style, page)
+        result.materialize(work)
+        results.append(result)
+    return write_markdown(work, results)
+
+
 def preview(work: Path, pages, style, *, live=False):
     from crop_review import sheets
+    work = work.resolve()
     index = page_index(work)
-    sections, reports, records, markdown = [], [], [], []
-    checks = work / "checks"
+    sections, reports, records, results = [], [], [], []
+    checks = work / hwlib.DIRS["checks"]
     for page in pages:
         item = index["pages"][page-1]
         page_context(work, item)
@@ -194,21 +256,25 @@ def preview(work: Path, pages, style, *, live=False):
         doc = document.read_page(journal.path, page)
         result = document.Page(doc["blocks"], style, page)
         text = result.markdown
-        markdown.append(f"<!-- page:{page} -->\n\n{text}")
         raw = encoded(doc["blocks"]).decode("utf-8")
-        result.materialize(work)
-        crops = sheets(work, page, result.boxes)
+        if not live:
+            result.materialize(work)
+            results.append(result)
+        crops = sheets(work, page, result.boxes, live=live)
         questions = result.questions
         warnings = page_warnings(index, page, result, doc)
         hints = reminders(text, result.counts) + warnings
-        image = f"../pages/{journal.stem}.png"
+        pairs = stamp["boundaries"]
+        comparison, boundary_images = boundary_comparison(work, index, pairs, style)
+        image = image_url(Path(hwlib.DIRS["pages"]) / (journal.stem + ".png"))
         previous = item["previous_image"]
         before = ""
         if previous:
-            opened = " open" if result.continuation else ""
+            opened = " open" if result.continuation or any(b == page for a, b in pairs) else ""
+            src = image_url(previous)
             before = (f'<details{opened}><summary>上一页 · 原稿第 {item["source_index"]-1} 页（仅供衔接）</summary>'
-                      f'<a href="../{previous}" target="_blank" rel="noopener"><img loading="lazy" '
-                      f'src="../{previous}" alt="上一页原图"></a></details>')
+                      f'<a href="{src}" target="_blank" rel="noopener"><img loading="lazy" '
+                      f'src="{src}" alt="上一页原图"></a></details>')
         marks, cards = [], []
         for i, q in enumerate(questions):
             if q.get("box"):
@@ -226,30 +292,36 @@ def preview(work: Path, pages, style, *, live=False):
             src = crop.relative_to(checks).as_posix()
             figure += ('<figure><h3>裁图对照 · 核对边缘、标签和邻行文字</h3>'
                        f'<a href="{src}" target="_blank" rel="noopener"><img loading="lazy" src="{src}" alt="裁图对照"></a></figure>')
-        checked = load_record(journal.root / "checked.json").get("signature") == stamp
-        action = '<b>本页已核对</b>' if checked else ('<button data-action="confirm">确认本页已核对</button>' if live else "")
+        if None in stamp["files"].values():
+            action = '<b>待补齐分工边界页稿</b>'
+        elif load_record(journal.root / "checked.json").get("signature") == stamp:
+            action = '<b>本页已核对</b>'
+        else:
+            action = '<button data-action="confirm">确认本页已核对</button>' if live else ""
         label = " · 续写" if result.continuation else ""
         info = f'原稿第 {item["source_index"]} 页 · {escape(item["source"])} · 文件内第 {item.get("source_page", page)} 页'
         sections.append(
             f'<section id="p{page}" data-page="{page}" data-version="{version(stamp)}">'
             f'<div class="bar"><h2>第 {page} 页{label} · 待确认 {len(questions)} 项</h2>{action}</div>'
-            f'<div class="meta">{info} · 版本 {stamp["revision"]}</div><div class="pair"><div>{links}</div>'
+            f'<div class="meta">{info} · 版本 {stamp["revision"]}</div>{comparison}<div class="pair"><div>{links}</div>'
             f'<div>{"".join(cards)}{note}{diff}<h3>简易预览</h3><div class="md">{review_markdown.render(text)}</div>'
             f'<details><summary>查看 Markdown 源码</summary><pre>{escape(text)}</pre></details>{source}'
             f'</div></div>{figure}</section>')
-        reports.append(dict(page=page, questions=len(questions), warnings=warnings,
+        reports.append(dict(page=page, questions=len(questions), warnings=warnings, boundaries=pairs,
+                            boundary_images=boundary_images,
                             continuation=result.continuation, previous_image=str(work/previous) if previous else None,
                             crop=str(crops[0]) if crops else None, additional_crops=[str(p) for p in crops[1:]]))
         if signature(work, journal, index) != stamp:
             raise ValueError(f"p{page} 生成对照时源稿发生变化，请重新 review")
-        records.append((checks / "visual" / (journal.stem + ".json"), dict(signature=stamp, at=now())))
+        if None not in stamp["files"].values():
+            records.append((checks / "visual" / (journal.stem + ".json"), dict(signature=stamp, at=now())))
     target = checks / "visual-review.html"
-    note_path = work / "draft/review-pages.md"
-    hwlib.write_text(note_path, "\n\n".join(markdown).rstrip("\n") + "\n")
+    html = panel(sections, pages, live)
+    if not live:
+        note_path = write_markdown(work, results)
+        hwlib.write_text(target, html)
     for path, record in records:
         hwlib.write_json(path, record)
-    html = panel(sections, pages, live)
     if live:
         return html, reports
-    hwlib.write_text(target, html)
     return dict(preview=str(target), markdown=str(note_path), pages=reports)

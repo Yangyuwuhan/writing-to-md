@@ -73,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != server.host:
             return self.send_error(403)
         try:
-            if self.path == server.base + "checks/visual-review.html":
+            if self.path == server.checks + "visual-review.html":
                 with server.lock:
                     html, reports = review.preview(server.work, server.pages, project.snapshot(server.work), live=True)
                     files = set()
@@ -81,11 +81,12 @@ class Handler(BaseHTTPRequestHandler):
                     for item in reports:
                         row = index["pages"][item["page"]-1]
                         files.update(project.page_context(server.work, row)["images"])
+                        files.update(item["boundary_images"])
                         files.update([item["crop"], *item["additional_crops"]])
                     server.images = {server.base + Path(f).relative_to(server.work).as_posix(): Path(f)
                                      for f in files if f}
                 return self.send(html.encode(), "text/html; charset=utf-8")
-            if self.path == server.base + "checks/review.js":
+            if self.path == server.checks + "review.js":
                 return self.send((hwlib.ASSETS / "review.js").read_bytes(), "text/javascript; charset=utf-8")
             path = server.images.get(self.path)
             if path and path.resolve() == path and path.suffix == ".png":
@@ -96,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         server = self.server
-        if (self.path != server.base + "checks/action" or self.headers.get("Host") != server.host
+        if (self.path != server.checks + "action" or self.headers.get("Host") != server.host
                 or self.headers.get("Origin") != "http://" + server.host
                 or self.headers.get_content_type() != "application/json"):
             return self.send_error(403)
@@ -110,14 +111,11 @@ class Handler(BaseHTTPRequestHandler):
             with server.lock:
                 if data["action"] == "open":
                     # Use only the selected pages. No client-supplied path or command.
-                    view = review.preview(server.work, server.pages, project.snapshot(server.work))
-                    path = Path(view["markdown"])
+                    path = review.export_markdown(server.work, server.pages, project.snapshot(server.work))
                     reader.open_markdown(path)
                     result = {"opened": True, "file": str(path)}
                 else:
                     result = update(server.work, server.pages, data)
-                    if data["action"] != "confirm":
-                        review.preview(server.work, server.pages, project.snapshot(server.work))
             self.send(result)
         except (ValueError, OSError, RuntimeError) as exc:
             self.send({"error": str(exc)}, status=400)
@@ -128,7 +126,8 @@ def create_server(work, pages):
     server.work, server.pages = work.resolve(), list(pages)
     server.host = f"127.0.0.1:{server.server_port}"
     server.base = "/" + secrets.token_urlsafe(20) + "/"
-    server.url = "http://" + server.host + server.base + "checks/visual-review.html"
+    server.checks = server.base + hwlib.DIRS["checks"] + "/"
+    server.url = "http://" + server.host + server.checks + "visual-review.html"
     server.images = {}
     server.lock = threading.Lock()
     return server

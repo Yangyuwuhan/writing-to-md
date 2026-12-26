@@ -21,7 +21,7 @@ class ArrowNotes(unittest.TestCase):
                 return json.loads(run("flow.py", action, "--work", work, *args).stdout)
 
             def save(page, blocks):
-                path = work / "incoming" / f"page-{page:03d}.json"
+                path = work / "work/incoming" / f"page-{page:03d}.json"
                 path.write_text(json.dumps(blocks), encoding="utf-8")
 
             flow("start", "--input", scans, "--review-mode", "focused", "--library", root / "rules")
@@ -48,7 +48,9 @@ class ArrowNotes(unittest.TestCase):
             self.assertTrue(batch["submitted"][0]["warnings"])
             self.assertEqual(flow("status")["visual_review"]["pending"], [1])
             run("flow.py", "finish", "--work", work, "--force", expect=2)
-            draft = (work / "draft/note.md").read_text(encoding="utf-8")
+            self.assertEqual((work / "final/note.md").read_text(encoding="utf-8").split("<!-- page:2 -->")[0], first)
+            self.assertFalse((work / "work/.cache/draft/note.md").exists())
+            draft = Path(batch["review"]["markdown"]).read_text(encoding="utf-8")
             self.assertIn("> 看这里", draft)
             self.assertNotIn("[^p1-", draft)
 

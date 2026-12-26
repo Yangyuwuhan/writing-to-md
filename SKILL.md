@@ -9,7 +9,7 @@ description: 把手写或印刷笔记的 PDF、照片、扫描件按原稿转录
 
 **新项目**　选择规则 → `start` → 读项目规则和页图 → 逐页 JSON → `batch` → `finish`。
 
-**续做项目**　先运行 `python scripts/flow.py status --work "../笔记项目"`，看 `pending` 和 `issues`，沿用已有快照。只补缺页或修订指定页，跳过 `start`。
+**续做项目**　先运行 `python scripts/flow.py status --work "../笔记项目"`，看 `pending`、`incoming` 和 `issues`。沿用已有快照，先处理待提交稿，只补缺页或修订指定页。所有命令的 `--work` 都指向包含 `work/` 的项目根目录。
 
 ## 1. 准备项目
 
@@ -27,7 +27,9 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 
 ## 2. 看上一页和当前页，只写当前页
 
-读取项目的 `rule/RULE.md`。新项目用 `start` 返回的 `page_list`，续做、单页或分工时用 `python scripts/flow.py context --work "../笔记项目" --pages "1,3"` 取回负责页的条目，按实际项目页号替换。
+读取项目的 `work/rule/RULE.md`。新项目用 `start` 返回的 `page_list`，续做或单页用 `python scripts/flow.py context --work "../笔记项目" --pages "1,3"` 取回负责页的条目。
+
+**并行转录**　分工前运行 `python scripts/flow.py plan --work "../笔记项目" --workers 3`，按可用代理数调整。主代理按 `round` 组织任务，把每个完整的 `assignments` 条目交给对应子代理，汇总后统一提交。遇到中断先核实已有进度，任务结束后再重新规划。详见[连续分页与边界复核](references/operations.md#连续分页与边界复核)。
 
 **每个处理当前页的模型都要按 `images` 顺序实际看图**，先看上一原稿页，再看当前页。原稿首页只有一张。选页范围或分工的首张也遵守此规则，尤其注意未选中的上一页。并行时分发各自的完整条目和 `rule_document`，主代理统一提交。看不到所需页图时，报告位置并保留进度。
 
@@ -47,19 +49,19 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 python scripts/flow.py batch --work "../笔记项目"
 ```
 
-查看 `submitted` 和 `failed`。批次失败时，成功页仍然有效。修复退回的页后加 `--pages "2,5-7"` 限定重交范围，页码换成实际值。替换已接收的页才加 `--force`，旧稿自动归档。续做时也要限定页码，避免重交旧文件。
+查看 `submitted` 和 `failed`。成功页写入 `work/transcripts/`，程序移除已接收且未再改动的临时稿。退回页留在 `work/incoming/`，修正后只交这些页。替换已接收的页才加 `--force`，旧稿自动归档。
 
 ## 4. 审核与交付
 
 - **快速**　页稿齐全就运行 `finish`。疑点留在报告中，无需再次逐页看图或登记。
-- **重点 / 完整**　重点核对有疑点、警告、裁图或续写标记的页，完整核对所有页。若 `batch` 已返回 `review.preview`，先打开该面板，对照原稿、正文、跨页衔接和裁图。只为实际看过的当前版本执行 `python scripts/flow.py review --work "../笔记项目" --checked "2,5-7"`，换成真实页码。修订后重新核对改动页并登记。
-- 用户要亲自改字时，见[交互校对](references/operations.md#交互校对)。面板修订会生成新版本，不回写 `incoming/`，勿用旧数组覆盖修订。外部阅读器仅用于查看。
+- **重点 / 完整**　重点核对有疑点、警告、裁图、续写或分工边界的页，完整核对所有页。若 `batch` 返回 `review.preview`，打开它对照原稿和页稿。主代理逐对检查 `boundaries` 的上页结尾与下页开头，核对漏抄、重复、标签、符号和公式。可用 `python scripts/flow.py review --work "../笔记项目" --boundaries` 单独查看。只为实际看过的当前版本执行 `python scripts/flow.py review --work "../笔记项目" --checked "2,5-7"`，换成真实页码。改动边界任一侧后，重新核对两页。
+- 用户要亲自改字时，见[交互校对](references/operations.md#交互校对)。面板修订会生成新版本，勿用旧数组覆盖修订。外部阅读器仅用于查看。
 
 ```bash
 python scripts/flow.py finish --work "../笔记项目"
 ```
 
-若 `finish` 提示还有待复核页，按提示查看最新的 `checks/visual-review.html`，核对并登记后重试。无需重新转录其他页。
+若 `finish` 提示还有待复核页，按提示查看最新对照，核对并登记后重试。无需重新转录其他页。
 
 以本次 `finish` 返回 `released: true` 为交付依据。提供 `final/README.md`、`final/note.md`、`final/review.md` 的位置，保留同级 `figures/` 和 `manifest.json`。报告页数、自动检查结果、实际目视范围和待确认数。未目视核对时明确说明。保留项目与原稿，未经请求不清理、不上传。
 

@@ -28,12 +28,13 @@ def main():
         source = data / "classroom.pdf" if group == "PDF" else data / "inputs" / group
         reference = data / "reference" / ("A" if group == "PDF" else group)
         run("flow.py", "start", "--work", work, "--input", source, "--rule", rule, "--library", library)
-        run("flow.py", "batch", "--work", work, "--dir", reference)
+        batch = json.loads(run("flow.py", "batch", "--work", work, "--dir", reference).stdout)
+        check(not batch["failed"] and len(batch["submitted"]) == pages, f"{group}: {batch}")
         result = json.loads(run("flow.py", "finish", "--work", work).stdout)
         actual = (result["pages"], result["images"], result["open_questions"])
         check(result["released"] and actual == (pages, images, doubts), f"{group}: {result}")
-        stats = json.loads((work / "metrics/summary.json").read_bytes())
-        check(stats["first_accepted"] == pages and not stats["rejected_submissions"], f"{group}: {stats}")
+        stats = json.loads(run("flow.py", "metrics", "--work", work).stdout)
+        check(stats["accepted_pages"] == pages and not stats["revisions"], f"{group}: {stats}")
         print(f"{group}: {pages} pages, {images} crops, {doubts} doubts, "
               f"{len(result['warnings'])} warnings -> {result['deliverable']}", flush=True)
     check((root / "A/final/note.md").read_bytes() == (root / "PDF/final/note.md").read_bytes(),

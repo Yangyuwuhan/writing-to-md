@@ -54,7 +54,7 @@ class ReviewSession(unittest.TestCase):
         self.assertIn("blocks[0].solution[0]", html)
         self.assertIn('class="zoom"', html)
         self.assertIn('class="mark"', html)
-        self.assertIn("../pages/page-001.png", html)
+        self.assertIn("../../pages/page-001.png", html)
         first = dict(page=2, version=version())
         self.assertEqual(self.request("action", dict(first, action="confirm"))["checked"], [2])
         change = dict(first, action="correct", question=0, value="得 5")
@@ -67,13 +67,13 @@ class ReviewSession(unittest.TestCase):
         self.assertNotIn(2, status["visual_review"]["checked"])
         final = dict(page=2, version=version(), action="confirm")
         self.assertEqual(self.request("action", final)["checked"], [2])
-        current = json.loads((self.work / "transcripts/page-002.doc.json").read_bytes())
+        current = json.loads((self.work / "work/transcripts/page-002.doc.json").read_bytes())
         self.assertEqual(current["blocks"][0]["solution"], [{"text": "得 5"}, {"text": "验算"}])
-        before = self.work / "history/page-002/v0001/source.json"
-        self.assertEqual(before.read_bytes(), (self.work / "incoming/page-002.json").read_bytes())
-        self.assertEqual(json.loads(before.read_bytes())[0]["solution"][0]["text"], "得 3")
+        before = self.work / "work/history/page-002/v0001.json"
+        self.assertFalse((self.work / "work/incoming/page-002.json").exists())
+        self.assertEqual(json.loads(before.read_bytes())["blocks"][0]["solution"][0]["text"], "得 3")
         # Updating only the context image also invalidates the current page.
-        pages = self.work / "pages"
+        pages = self.work / "work/pages"
         (pages / "page-001.png").write_bytes((pages / "page-002.png").read_bytes())
         self.request("action", final, 400)
         status = json.loads(run("flow.py", "status", "--work", self.work).stdout)
@@ -82,12 +82,13 @@ class ReviewSession(unittest.TestCase):
     @patch("reader.open_markdown")
     def test_only_open_selected_pages(self, launch):
         self.request()
-        self.assertTrue(self.request("../pages/page-001.png").startswith(b"\x89PNG"))
-        self.request("../project.json", status=404)
+        self.assertFalse((self.work / "work/.cache/draft/review-pages.md").exists())
+        self.assertTrue(self.request("../../pages/page-001.png").startswith(b"\x89PNG"))
+        self.request("../../project.json", status=404)
         self.request("action", {"action": "open"}, 403, origin="null")
         launch.assert_not_called()
         self.assertTrue(self.request("action", {"action": "open", "path": "other.md"})["opened"])
-        path = self.work / "draft/review-pages.md"
+        path = self.work / "work/.cache/draft/review-pages.md"
         launch.assert_called_once_with(path)
         text = path.read_text(encoding="utf8")
         self.assertIn("得 3", text)

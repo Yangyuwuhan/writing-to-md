@@ -1,4 +1,4 @@
-"""Pair each normalized crop boundary with the actual saved figure."""
+"""Compare crop boundaries with saved figures or an in-memory live crop."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,16 +6,17 @@ from tempfile import NamedTemporaryFile
 
 from PIL import Image, ImageDraw
 
+import hwlib
 from crop import MAX_PIXELS
 
 WIDTH = 1440
 BORDER = "#ed4735"
 
 
-def _checked(root: Path, relative: str) -> Path:
-    path = root / relative
+def _checked(root: Path, *parts: str) -> Path:
+    path = root.joinpath(*parts)
     if path.resolve() != path:
-        raise ValueError(f"Unexpected path or link: {relative}")
+        raise ValueError(f"Unexpected path or link: {path}")
     return path
 
 
@@ -54,14 +55,15 @@ def _scales(draw, origin, region, offset, source_size, zoom):
                 draw.text((x - 37, y + pos - 6), str(number), fill=color)
 
 
-def build(work: Path, page: int, boxes: dict[str, list[int]], *, offset=0) -> Path | None:
+def build(work: Path, page: int, boxes: dict[str, list[int]], *, offset=0, live=False) -> Path | None:
     """Return an atomic PNG preview. Rows follow unique Page.boxes insertion order."""
     root = work.resolve()
     filename = f"page-{page:03d}.png"
     sheet_name = f"page-{page:03d}-from-{offset+1:03d}.png" if offset else filename
-    target = _checked(root, "checks/crops/" + sheet_name)
+    target = _checked(root, hwlib.DIRS["checks"], "crops", sheet_name)
     if not boxes:
-        target.unlink(missing_ok=True)
+        if not live:
+            target.unlink(missing_ok=True)
         return None
     # Bound sheet memory and preserve a readable minimum row height.
     row = min(560, 9600 // len(boxes))
@@ -69,7 +71,7 @@ def build(work: Path, page: int, boxes: dict[str, list[int]], *, offset=0) -> Pa
         raise ValueError("Too many crops for a single review image (maximum 60)")
     sheet = Image.new("RGB", (WIDTH, row * len(boxes)), "white")
     draw = ImageDraw.Draw(sheet)
-    with Image.open(_checked(root, "pages/" + filename)) as source:
+    with Image.open(_checked(root, hwlib.DIRS["pages"], filename)) as source:
         _size(source)
         for index, (name, box) in enumerate(boxes.items()):
             if (Path(name).name != name or ":" in name or "\\" in name
@@ -91,7 +93,7 @@ def build(work: Path, page: int, boxes: dict[str, list[int]], *, offset=0) -> Pa
             header = Image.new("RGB", (WIDTH // 2, 20), "#19354a")
             label = ImageDraw.Draw(header)
             label.text((6, 3), f"p{page} #{offset+index+1}  SOURCE /1000  {box}", fill="white")
-            label.text((366, 3), f"SAVED  {name}", fill="white")
+            label.text((366, 3), f"{'CROP' if live else 'SAVED'}  {name}", fill="white")
             sheet.paste(header.resize((WIDTH, 40)), (0, y))
             draw.line((720, y + 40, 720, y + row - 1), fill="#cbd5df")
             rw, rh = region.size
@@ -102,9 +104,11 @@ def build(work: Path, page: int, boxes: dict[str, list[int]], *, offset=0) -> Pa
             draw.rectangle((x + round((left-x0)*sx) - 3, t + round((top-y0)*sy) - 3,
                             x + round((right-x0)*sx) + 2, t + round((bottom-y0)*sy) + 2),
                            outline=BORDER, width=3)
-            with Image.open(_checked(root, "draft/figures/" + name)) as saved:
-                _size(saved)
-                _paste(sheet, saved, WIDTH // 2, y + 40, row - 40)
+            crop = (source.crop((left, top, right, bottom)) if live else
+                    Image.open(_checked(root, hwlib.DIRS["draft"], "figures", name)))
+            with crop:
+                _size(crop)
+                _paste(sheet, crop, WIDTH // 2, y + 40, row - 40)
     target.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=target.parent, delete=False) as file:
         temp = Path(file.name)
@@ -116,10 +120,10 @@ def build(work: Path, page: int, boxes: dict[str, list[int]], *, offset=0) -> Pa
     return target
 
 
-def sheets(work: Path, page: int, boxes: dict[str, list[int]]) -> list[Path]:
+def sheets(work: Path, page: int, boxes: dict[str, list[int]], *, live=False) -> list[Path]:
     """Keep dense pages legible and use the same numbers across all sheets."""
     if not boxes:
-        build(work, page, {})
+        build(work, page, {}, live=live)
         return []
     items = list(boxes.items())
-    return [build(work, page, dict(items[i:i+16]), offset=i) for i in range(0, len(items), 16)]
+    return [build(work, page, dict(items[i:i+16]), offset=i, live=live) for i in range(0, len(items), 16)]

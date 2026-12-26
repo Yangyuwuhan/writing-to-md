@@ -1,175 +1,91 @@
 #!/usr/bin/env python3
-"""Remove intermediate project products after a complete release.
-
-Usage:
-    python cleanup.py --work <project>                 # dry run
-    python cleanup.py --work <project> --apply         # delete intermediates
-    python cleanup.py --work <project> --apply --include-input
-
-By default final/ and input/ are kept.  input/ contains copies of the original
-scans, so deleting it is opt-in.  A final deliverable must be complete before
-anything is removed; --force bypasses that check explicitly.
-"""
-from __future__ import annotations
-
+"""Preview or clear generated review caches, never editable data or delivery backups."""
 import argparse
-import hashlib
-import json
-import shutil
-import sys
 from pathlib import Path
+import re
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import hwlib  # noqa: E402
-
-INTERMEDIATE = ["pages", "transcripts", "draft", "checks"]
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+import assemble
+from bundle import figure_file, sha256_file, visible_markdown
+import hwlib
+import mdcheck
+import project
 
 
-def tree_size(path: Path) -> tuple[int, int]:
-    files = 0
-    total = 0
-    for item in path.rglob("*"):
-        if item.is_file():
-            files += 1
-            total += item.stat().st_size
-    return files, total
+GENERATED = re.compile(
+    r"checks/(?:mdcheck\.json|visual-review\.html|visual/page-\d+\.json|crops/page-\d+(?:-from-\d+)?\.png)"
+    r"|draft/(?:note\.md|manifest\.json|review-pages\.md|figures/page-\d+-crop-[0-9a-f]+\.png)"
+)
 
 
-def final_problems(work: Path) -> list[str]:
-    final = work / hwlib.DIRS["final"]
-    note = final / "note.md"
-    manifest_path = final / "manifest.json"
-    review = final / "review.md"
-    problems: list[str] = []
-    if not note.is_file():
-        return [f"missing {note}"]
-    if not manifest_path.is_file():
-        problems.append(f"missing {manifest_path}")
-    if not review.is_file():
-        problems.append(f"missing {review}")
-    if manifest_path.is_file():
-        manifest = hwlib.read_json(manifest_path, {})
-        if not isinstance(manifest, dict):
-            problems.append(f"invalid {manifest_path}")
-        else:
-            if manifest.get("released") is not True:
-                problems.append("final manifest is not released=true")
-            expected = manifest.get("md_sha256")
-            if not expected:
-                problems.append("final manifest has no md_sha256")
-            elif sha256_file(note) != expected:
-                problems.append("final note.md does not match md_sha256")
-    text = hwlib.read_text(note)
-    figures_root = (final / "figures").resolve()
-    for target in hwlib.iter_image_links(text):
-        if not target.startswith("figures/") or ".." in Path(target).parts:
-            problems.append(f"invalid figure link: {target}")
-            continue
-        path = (final / target).resolve()
-        if not hwlib.is_within(path, figures_root) or not path.is_file():
-            problems.append(f"missing figure: {target}")
-    return problems
+def verify_delivery(work):
+    final = work / "final"
+    for name in ("note.md", "review.md", "manifest.json", "README.md"):
+        path = final / name
+        if path.resolve() != path or not path.is_file():
+            raise ValueError(f"缺少交付文件或使用了链接 {path}")
+    manifest = project.read(final / "manifest.json")
+    if manifest["released"] is not True:
+        raise ValueError("交付包未通过校验")
+    if sha256_file(final / "note.md") != manifest["md_sha256"]:
+        raise ValueError("final note.md does not match md_sha256")
+    if not mdcheck.check(final / "note.md", manifest["pages"])["ok"]:
+        raise ValueError("交付正文或图片引用无效")
+    text = visible_markdown(hwlib.read_text(final / "note.md"))
+    links = {m[1].strip() for m in hwlib.IMAGE_RE.finditer(text)}
+    figures = {link.removeprefix("figures/"): sha256_file(figure_file(final, link)) for link in links}
+    if figures != manifest["figures"]:
+        raise ValueError("交付裁图与清单不符")
+    if manifest["source_digest"] != assemble.source_digest(work) or project.pending_inputs(work):
+        raise ValueError("存在未交付的更改，请先核对并重新交付")
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--work", required=True)
-    ap.add_argument("--apply", action="store_true", help="actually delete; default is a dry run")
-    ap.add_argument("--include-input", action="store_true", help="also delete input/ (original scans)")
-    ap.add_argument("--keep", nargs="*", default=[], metavar="DIR")
-    ap.add_argument("--force", action="store_true", help="clean even if the final deliverable is incomplete")
-    args = ap.parse_args()
+def candidates(cache):
+    if cache.resolve() != cache:
+        raise ValueError("缓存目录不可使用链接")
+    files, folders = [], []
+    # Check each directory before descending, including Windows junctions.
+    pending = [cache] if cache.is_dir() else []
+    while pending:
+        directory = pending.pop()
+        folders.append(directory)
+        for path in directory.iterdir():
+            if path.is_symlink() or path.resolve() != path:
+                raise ValueError(f"缓存中存在链接 {path}")
+            if path.is_dir():
+                pending.append(path)
+            elif GENERATED.fullmatch(path.relative_to(cache).as_posix()) and path.is_file():
+                files.append(path)
+    draft = cache / "draft/note.md"
+    if draft in files and sha256_file(draft) != project.read(draft.with_name("manifest.json"))["md_sha256"]:
+        raise ValueError("手动修改的草稿需要先另存")
+    return files, folders
 
-    work = hwlib.workdir(args.work, required=True)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work", required=True)
+    parser.add_argument("--apply", action="store_true", help="remove generated caches after verification")
+    args = parser.parse_args()
+    work = Path(args.work).expanduser().resolve()
     hwlib.require_project(work)
-    final = work / hwlib.DIRS["final"]
-    if not (final / "note.md").is_file():
-        hwlib.fail(f"missing {final / 'note.md'}; run finalize before cleanup")
-
-    known = set(INTERMEDIATE) | {"input"}
-    keep = {name.rstrip("/\\") for name in args.keep if name.strip()}
-    unknown = keep - known
-    if unknown:
-        hwlib.fail(f"unknown --keep value(s): {', '.join(sorted(unknown))}")
-
-    problems = final_problems(work)
-    if problems and not args.force:
-        hwlib.fail("final deliverable is incomplete:\n  - " + "\n  - ".join(problems))
-    if problems and args.force:
-        print("warning: --force used with an incomplete final deliverable:", file=sys.stderr)
-        for problem in problems:
-            print(f"  - {problem}", file=sys.stderr)
-
-    targets = [name for name in INTERMEDIATE if name not in keep]
-    if args.include_input and "input" not in keep:
-        targets.insert(0, "input")
-    rows = []
-    for name in targets:
-        path = work / name
-        if path.is_symlink():
-            hwlib.fail(f"refusing to delete symlink: {path}")
-        if path.is_dir():
-            files, size = tree_size(path)
-            rows.append((name, files, size, path))
-        elif path.exists():
-            print(f"not a directory, left untouched: {path}")
-
-    kept = ["final", "project.json"]
-    if "input" not in targets:
-        kept.append("input")
-    for name in sorted(keep):
-        if name not in kept:
-            kept.append(name)
-    print(f"project: {work}")
-    print("keep: " + ", ".join(kept))
-    if args.include_input and "input" not in keep:
-        print("warning: input/ (original scan copies) will be deleted with --apply")
-    unknown_entries = sorted(
-        item.name
-        for item in work.iterdir()
-        if item.name not in set(INTERMEDIATE) | {"input", "final", "project.json", "history", "incoming", "metrics", "rule"}
-    )
-    if unknown_entries:
-        print("not touched: " + ", ".join(unknown_entries))
-
-    if not rows:
-        print("nothing to clean")
-        return
-
-    total = sum(row[2] for row in rows)
-    for name, files, size, _ in rows:
-        action = "DELETE" if args.apply else "would delete"
-        print(f"  {action:<13} {name:<14} {files:>4} files  {hwlib.human_bytes(size):>9}")
-    print(f"  total: {hwlib.human_bytes(total)}")
-
-    if not args.apply:
-        print("dry run; add --apply to delete (add --include-input to remove input/ too)")
-        return
-
-    for _, _, _, path in rows:
-        shutil.rmtree(path)
-    print(
-        json.dumps(
-            {
-                "apply": True,
-                "project": str(work),
-                "kept": kept,
-                "removed": [row[0] for row in rows],
-                "freed_bytes": total,
-            },
-            ensure_ascii=False,
-        )
-    )
+    try:
+        cache = work / "work/.cache"
+        files, folders = candidates(cache)
+        size = sum(path.stat().st_size for path in files)
+        print(f"{cache} · {len(files)} files · {hwlib.human_bytes(size)}")
+        if not args.apply:
+            print("dry run; --apply only removes generated caches after verifying the current delivery")
+            return
+        verify_delivery(work)
+        for path in files:
+            if path.resolve() != path:
+                raise ValueError(f"缓存路径已变 {path}")
+            path.unlink()
+        for path in reversed(folders):
+            if path.resolve() == path and not any(path.iterdir()):
+                path.rmdir()
+    except (OSError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        hwlib.fail(str(exc))
 
 
 if __name__ == "__main__":

@@ -18,7 +18,8 @@ def check_footnotes() -> None:
           "math offsets changed near escaped dollars, comments, code or row breaks")
     with fixture() as (root, scans):
         work = ingest(root, scans, "脚注")
-        draft = work / "draft/note.md"
+        draft = work / "work/.cache/draft/note.md"
+        draft.parent.mkdir(parents=True, exist_ok=True)
         valid = (
             f"<!-- page:1 -->\n\n{inline}[^a]。{display}\n\n[^p1-a1]\n\n"
             r"\[^literal] `[^code]` <!-- [^ignored] -->" "\n\n"
@@ -35,7 +36,7 @@ def check_footnotes() -> None:
         ]:
             draft.write_text(valid.replace(old, new), encoding="utf-8", newline="\n")
             run("mdcheck.py", "--work", work, expect=1)
-            report = json.loads((work / "checks/mdcheck.json").read_bytes())
+            report = json.loads((work / "work/.cache/checks/mdcheck.json").read_bytes())
             check({error["code"] for error in report["errors"]} == {code}, str(report))
 
 
@@ -64,9 +65,10 @@ graph TD; A-->B; click A "https://example.invalid"
 
 <style>body{color:red}</style>
 <!-- page:2 -->\n\n## 第二页"""
-        (forbidden / "draft/note.md").write_text(invalid, encoding="utf-8")
+        (forbidden / "work/.cache/draft").mkdir(parents=True, exist_ok=True)
+        (forbidden / "work/.cache/draft/note.md").write_text(invalid, encoding="utf-8")
         result = run("mdcheck.py", "--work", str(forbidden), expect=1)
-        report = json.loads((forbidden / "checks" / "mdcheck.json").read_text(encoding="utf-8"))
+        report = json.loads((forbidden / "work/.cache/checks" / "mdcheck.json").read_text(encoding="utf-8"))
         codes = {error["code"] for error in report["errors"]}
         check({"mermaid", "tikz", "grid-table", "nested-span", "html-tag"} <= codes, f"missing forbidden codes: {codes}")
 
@@ -75,7 +77,7 @@ def check_pipe_release() -> None:
     with fixture() as (root, scans):
         work = ingest(root, scans / "scan-1.png", "公式表格")
         source = "a|b\n---|---\n$|x|$|a\\|b\n`a|b`|$P(A|B)$"
-        page = work / "incoming/page-001.json"
+        page = work / "work/incoming/page-001.json"
         page.write_text(json.dumps([{"table":source}]), encoding="utf-8")
         run("flow.py", "batch", "--work", work, "--tables", "1=1")
         result = run("flow.py", "finish", "--work", work)
@@ -84,13 +86,14 @@ def check_pipe_release() -> None:
         check(r"$\vert x\vert$|a\|b" in note and r"`a\|b`|$P(A\vert B)$" in note,
               "pipe table bars were lost or still split cells")
 
-        draft = work / "draft/note.md"
+        draft = work / "work/.cache/draft/note.md"
+        draft.parent.mkdir(parents=True, exist_ok=True)
         raw = "<!-- page:1 -->\n\n" + source + "\n"
         draft.write_text(raw, encoding="utf-8", newline="\n")
         run("mdcheck.py", "--work", work)
         draft.write_text(raw.replace("a\\|b", "a|b"), encoding="utf-8", newline="\n")
         run("mdcheck.py", "--work", work, expect=1)
-        report = json.loads((work / "checks/mdcheck.json").read_text(encoding="utf-8"))
+        report = json.loads((work / "work/.cache/checks/mdcheck.json").read_text(encoding="utf-8"))
         check(any(e["code"] == "table-width" for e in report["errors"]), "missed extra column")
 
 
@@ -125,11 +128,11 @@ def check_html_tables() -> None:
             "cross-page": "<table><tr><td>A</td></tr>\n<!-- page:2 -->\n<tr><td>B</td></tr></table>",
         }
         for label, invalid in invalid_tables.items():
-            (tables / "draft" / "note.md").write_text(
+            (tables / "work/.cache/draft" / "note.md").write_text(
                 f"<!-- page:1 -->\n\n{invalid}\n\n<!-- page:2 -->\n", encoding="utf-8", newline="\n"
             )
             run("mdcheck.py", "--work", str(tables), expect=1)
-            report = json.loads((tables / "checks" / "mdcheck.json").read_text(encoding="utf-8"))
+            report = json.loads((tables / "work/.cache/checks" / "mdcheck.json").read_text(encoding="utf-8"))
             check("html-table" in {item["code"] for item in report["errors"]}, f"missed invalid HTML table: {label}")
 
 
@@ -140,7 +143,7 @@ def main() -> None:
         write_fragment(work, 2, "$$\n0<p<1\n$$\n\n$x>0$")
         run("assemble.py", "--work", work, "--title", "不等式")
         run("mdcheck.py", "--work", work)
-        with (work / "draft/note.md").open("a", encoding="utf8", newline="\n") as f:
+        with (work / "work/.cache/draft/note.md").open("a", encoding="utf8", newline="\n") as f:
             f.write('\n<p class="wrong">不允许</p>\n')
         run("mdcheck.py", "--work", work, expect=1)
     check_forbidden_syntax()

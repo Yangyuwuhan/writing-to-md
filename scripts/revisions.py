@@ -1,13 +1,12 @@
-"""Per-page journals shared by single submissions, batches and restores."""
-from __future__ import annotations
-
+"""One current document per page. Only superseded revisions need an archive."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory, mkdtemp
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 import hwlib
 
@@ -20,68 +19,92 @@ def encoded(data):
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def digests(files):
-    return {name: sha256(raw).hexdigest() for name, raw in files.items()}
+def consume_incoming(work, page, path, raw):
+    """Acknowledge only the exact local submission; never delete a newer edit."""
+    expected = work.resolve() / "work/incoming" / f"page-{page:03d}.json"
+    if path.is_symlink() or path.resolve() != expected or not path.is_file():
+        return False
+    # Move to an exclusive name first. If a writer replaces the submission
+    # during the move, keep both versions instead of unlinking the newer one.
+    staged = expected.with_name(f".{expected.name}-{uuid4().hex}")
+    if expected.read_bytes() != raw:
+        return False
+    expected.rename(staged)
+    try:
+        if not staged.is_symlink() and staged.read_bytes() == raw:
+            staged.unlink()
+            return True
+    finally:
+        if staged.exists() and not expected.exists():
+            staged.rename(expected)
+    if not staged.exists():
+        return False
+    raise ValueError(f"提交期间有新稿，请检查 {staged} 和 {expected}")
 
 
 class Journal:
-    def __init__(self, work: Path, page: int):
-        work = work.resolve()
+    def __init__(self, work: Path, page: int, *, debug=None):
+        self._debug = debug
+        self.work = work.resolve()
         self.page = page
         self.stem = f"page-{page:03d}"
-        self.root = work / "history" / self.stem
-        self.folder = work / "transcripts"
+        self.root = self.work / "work/history" / self.stem
+        self.folder = self.work / hwlib.DIRS["transcripts"]
         self.names = [self.stem + ".doc.json"]
-        self.source = "source.json"
         self.path = self.folder / self.names[0]
-        if self.root.resolve() != self.root or self.folder.resolve() != self.folder:
-            raise ValueError("归档与源稿目录必须位于当前项目内，不能使用链接")
+        if self.root.resolve() != self.root or self.folder.resolve() != self.folder or self.path.is_symlink():
+            raise ValueError("归档与源稿必须位于当前项目内，不能使用链接")
+
+    def debug(self):
+        if self._debug is not None:
+            return self._debug
+        return hwlib.read_json(self.work / hwlib.PROJECT_MARKER, {}).get("debug", False)
+
+    def current(self):
+        import document
+        return document.read_page(self.path, self.page)["revision"] if self.path.is_file() else None
 
     def versions(self):
-        return sorted(int(d.name[1:]) for d in self.root.glob("v*")
-                      if re.fullmatch(r"v[0-9]{4,}", d.name) and d.is_dir())
+        ids = {int(p.stem[1:]) for p in self.root.glob("v*.json") if re.fullmatch(r"v\d{4,}", p.stem)}
+        try:
+            current = self.current()
+        except ValueError:
+            current = None
+        if current is not None:
+            ids.add(current)
+        return sorted(ids)
 
     def version(self, number):
-        folder = self.root / f"v{number:04d}"
-        if number < 1 or folder.resolve() != folder:
+        path = self.root / f"v{number:04d}.json"
+        if number < 1 or path.resolve() != path:
             raise ValueError("无效版本路径")
-        return folder
-
-    def _files(self, folder):
-        files = {}
-        for name in self.names:
-            path = folder / name
-            if path.is_symlink():
-                raise ValueError(f"不能使用源稿链接 {path}")
-            if path.exists():
-                files[name] = path.read_bytes()
-        return files
+        return path
 
     def read(self, number):
-        folder = self.version(number)
-        meta = json.loads((folder / "meta.json").read_bytes())
-        files = self._files(folder)
-        if (not isinstance(meta, dict) or meta.get("page") != self.page
-                or meta.get("revision") != number or meta.get("files") != digests(files)):
-            raise ValueError(f"归档缺失或校验不符 {folder}")
-        if "source_sha256" in meta and sha256((folder / self.source).read_bytes()).hexdigest() != meta["source_sha256"]:
-            raise ValueError(f"原始提交校验不符 {folder}")
-        return files, meta
+        import document
+        path = self.version(number)
+        raw = (path if path.exists() else self.path).read_bytes()
+        doc = document.validate_saved(document.parse(raw.decode("utf8")), self.page, path.name)
+        if doc.get("revision") != number:
+            raise ValueError(f"第 {self.page} 页缺少版本 {number}")
+        meta = {k: doc[k] for k in ("page", "revision", "event", "at", "restored_from") if k in doc}
+        meta["files"] = {self.path.name: sha256(raw).hexdigest()}
+        return {self.path.name: raw}, meta
 
     def describe(self):
-        current = digests(self._files(self.folder))
-        active = None
         rows = []
         for number in self.versions():
             try:
-                _, meta = self.read(number)
-                rows.append(meta)
-                if meta["files"] == current:
-                    active = number
-            except (ValueError, OSError) as exc:
+                rows.append(self.read(number)[1])
+            except (ValueError, OSError, KeyError) as exc:
                 rows.append(dict(revision=number, error=str(exc)))
-        rejected = sorted(str(d) for d in (self.root / "rejected").glob("*") if d.is_dir())
-        return dict(page=self.page, directory=str(self.root), current=active,
+        rejected = sorted(str(f) for f in (self.root / "rejected").glob("*.json"))
+        error = None
+        try:
+            current = self.current()
+        except (ValueError, OSError) as exc:
+            error, current = str(exc), None
+        return dict(page=self.page, directory=str(self.root), current=current, current_error=error,
                     revisions=rows, rejected=rejected)
 
     @contextmanager
@@ -90,71 +113,77 @@ class Journal:
         with lock.open("x"):
             pass
         try:
-            before = self._files(self.folder)
+            before = {self.path.name: self.path.read_bytes()} if self.path.exists() else {}
             if before and not force:
                 raise ValueError(f"{self.path} already exists; use --force to replace the page")
-            self.root.mkdir(parents=True, exist_ok=True)
             yield before
         finally:
             lock.unlink()
 
     def reject(self, raw, reason):
-        folder = self.root / "rejected"
-        if folder.resolve() != folder:
-            raise ValueError("无效的退回记录目录")
-        folder.mkdir(exist_ok=True)
-        target = Path(mkdtemp(dir=folder, prefix=datetime.now().strftime("%Y%m%d-%H%M%S-")))
-        (target / self.source).write_bytes(raw)
-        hwlib.write_json(target / "meta.json", dict(page=self.page, at=now(), error=str(reason)))
-        return target
-
-    def _snapshot(self, number, files, event, raw=None, restored_from=None):
-        target = self.version(number)
-        meta = dict(page=self.page, revision=number, event=event, at=now(), files=digests(files))
-        if restored_from is not None:
-            meta["restored_from"] = restored_from
-        with TemporaryDirectory(dir=self.root) as directory:
-            stage = Path(directory) / "snapshot"
-            stage.mkdir()
-            for name, data in files.items():
-                (stage / name).write_bytes(data)
-            if raw is not None:
-                (stage / self.source).write_bytes(raw)
-                meta["source_sha256"] = sha256(raw).hexdigest()
-            hwlib.write_json(stage / "meta.json", meta)
-            stage.rename(target)
-        return target
+        if not self.debug():
+            return None
+        path = self.root / "rejected" / (uuid4().hex + ".json")
+        if path.resolve() != path:
+            raise ValueError("退回目录不可使用链接")
+        hwlib.write_json(path, dict(at=now(), error=str(reason), source=raw.decode("utf8", errors="replace")))
+        return path
 
     def commit(self, before, files, raw, restored_from=None, *, reframe=False):
-        """Publish the archive first. Never replace a page without saving its prior bytes."""
-        latest = max(self.versions(), default=0)
-        if before and (not latest or before != self.read(latest)[0]):
-            latest += 1
-            self._snapshot(latest, before, "import")
-        event = "replace" if before else "submit"
+        previous = before.get(self.path.name)
+        try:
+            current = self.current()
+        except ValueError:
+            if not restored_from:
+                raise
+            current = None
+        damaged = previous is not None and current is None
+        number = current + 1 if current else max(self.versions(), default=0) + 1 + int(damaged)
+        content = json.loads(files[self.path.name])
+        if current and not restored_from and not self.debug():
+            old = json.loads(previous)
+            if all(old[k] == v for k, v in content.items()) and self.path.read_bytes() == previous:
+                return dict(revision=current, archive=None)
+        event = "replace" if previous is not None else "submit"
         if restored_from:
             event = "restore"
         elif reframe:
             event = "reframe"
-        number = latest + 1
+        doc = dict(content, revision=number, at=now(), event=event)
+        if restored_from:
+            doc["restored_from"] = restored_from
+        doc["sha256"] = sha256(encoded(doc)).hexdigest()
+        archive = self.version(current) if current else None
+        if damaged:
+            archive = self.root / f"damaged-{uuid4().hex}.json"
+        debug_path = self.root / "raw" / f"v{number:04d}.json" if self.debug() else None
+        if debug_path and debug_path.resolve() != debug_path:
+            raise ValueError("原稿归档目录不可使用链接")
         with TemporaryDirectory(dir=self.folder) as directory:
-            stage = Path(directory)
-            for name, data in files.items():
-                (stage / name).write_bytes(data)
-            for name, data in before.items():
-                (stage / ("old-" + name)).write_bytes(data)
-            target = self._snapshot(number, files, event, raw, restored_from)
-            installed = []
+            temp = Path(directory) / "next.json"
+            temp.write_bytes(encoded(doc))
+            if (self.path.read_bytes() if self.path.exists() else None) != previous:
+                raise ValueError("保存时源稿发生变化，请重新核对")
+            created = []
             try:
-                for name in files:
-                    (stage / name).replace(self.folder / name)
-                    installed.append(name)
-            except OSError:
-                for name in reversed(installed):
-                    if name in before:
-                        (stage / ("old-" + name)).replace(self.folder / name)
+                if archive:
+                    archive.parent.mkdir(parents=True, exist_ok=True)
+                    if archive.exists():
+                        if archive.read_bytes() != previous:
+                            raise ValueError(f"有冲突的历史版本 {archive}")
                     else:
-                        (self.folder / name).unlink()
-                target.rename(self.root / (".uninstalled-" + stage.name))
+                        saved = temp.with_name("prior.json")
+                        saved.write_bytes(previous)
+                        saved.rename(archive)
+                        created.append(archive)
+                if debug_path:
+                    debug_path.parent.mkdir(parents=True, exist_ok=True)
+                    with debug_path.open("xb") as handle:
+                        created.append(debug_path)
+                        handle.write(raw)
+                temp.replace(self.path)
+            except BaseException:
+                for path in created:
+                    path.unlink(missing_ok=True)
                 raise
-        return dict(revision=number, archive=str(target))
+        return dict(revision=number, archive=str(archive) if archive else None)
