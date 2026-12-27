@@ -91,7 +91,9 @@
 
 > 用「数学错题本」规则转录这次的周练。
 
-想自己调整时，让 Agent 打开 **writing-to-md 工作台**，或在 Windows 上双击技能目录下的 [Studio.cmd](Studio.cmd)。进入「规则与模块」，选择「复刻规则」或「新建规则」，添加模块、调整识别提示和版式，查看示例后保存。
+想自己调整时，让 Agent 打开 **writing-to-md 工作台**，或在 Windows 上双击技能目录下的 [Studio.cmd](Studio.cmd)。未打开项目时，工作台直接显示「规则与模块」。选择「复刻规则」或「新建规则」，添加模块、调整识别提示和版式，查看示例后保存。
+
+[![未打开项目时的工作台，左侧选择规则和模块，中间调整版式，右侧试排示例](tests/notebooks/examples/workspace.png)](tests/notebooks/examples/workspace.png)
 
 内置规则只读。修改共享模块会影响引用它的其他规则，想独立修改时可复刻模块。自定义内容默认保存在 `~/.writing-to-md`，已开始的项目沿用创建时的规则。[了解规则与模块](references/output-spec.md#创建和复用规则)
 
@@ -104,8 +106,6 @@ Agent 会给你三个入口。
 | **最终产物** | 打开笔记文件夹或同名 Markdown 正文 |
 | **审核网页** | 在「审核与校对」中对照原图、检查疑点和裁图、核对跨页衔接。文字报告见 `work/review.md` |
 | **工作台** | 从「项目概览」查看当前进度和审核情况，进入「审核与校对」或「规则与模块」 |
-
-[![writing-to-md 工作台](tests/notebooks/examples/workspace.png)](tests/notebooks/examples/workspace.png)
 
 网页在本机运行，关闭服务后可请 Agent 重新打开项目。在 Windows 上，也可以把包含 `work/` 的项目根目录拖到 [Studio.cmd](Studio.cmd) 上重开工作台。
 
