@@ -4,7 +4,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
 import threading
-import webbrowser
 
 import document
 import hwlib
@@ -50,6 +49,10 @@ def update(work, pages, data):
 
 
 class Handler(BaseHTTPRequestHandler):
+    @property
+    def session(self):
+        return self.server
+
     def log_message(self, *args):
         # Don't print private session URLs or filenames in the console.
         pass
@@ -77,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
-        server = self.server
+        server = self.session
         if self.headers.get("Host") != server.host:
             return self.send_error(403)
         try:
@@ -111,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"error": str(exc)}, status=400)
 
     def do_POST(self):
-        server = self.server
+        server = self.session
         if (self.path != server.checks + "action" or self.headers.get("Host") != server.host
                 or self.headers.get("Origin") != "http://" + server.host
                 or self.headers.get_content_type() != "application/json"):
@@ -150,15 +153,3 @@ def configure(server, work, pages, *, workspace=False):
 
 def create_server(work, pages):
     return configure(ThreadingHTTPServer(("127.0.0.1", 0), Handler), work, pages)
-
-
-def serve(work, pages, launch):
-    with create_server(work, pages) as server:
-        print(server.url, flush=True)
-        if launch:
-            webbrowser.open(server.url)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-    return {"closed": True, "pages": pages}

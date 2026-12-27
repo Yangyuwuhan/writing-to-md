@@ -66,7 +66,7 @@ python scripts/flow.py finish --work "../笔记项目" --title "高数课堂笔�
 
 默认交付的 `<笔记名>/` 内只放 `<笔记名>.md` 和 `figures/`。用户需要逐页 JSON 时加 `--keep-json`，提醒其 `json/` 可能含疑点和涂改记录。若提示待复核，核对最新对照并登记后重试。已有成稿时按[重新交付](references/operations.md#重新交付)选择保留副本或备份替换。
 
-以本次 `finish` 返回 `released: true` 为交付依据。包括快速模式在内，按返回的 `workspace_command` 参数数组在本机后台启动[项目工作台](references/operations.md#项目工作台)，使用建项目时的规则库。读取首行 JSON，确认服务可访问并保持运行。不要把临时地址写入笔记。
+以本次 `finish` 返回 `released: true` 为交付依据。包括快速模式在内，按返回的 `workspace_command` 参数数组在本机后台启动或复用[工作台](references/operations.md#项目工作台)，使用建项目时的规则库。读取首行 JSON，确认服务可访问并保留首次启动的服务。复用时启动命令会自行退出。默认入口为 `http://127.0.0.1:18642/`，打开其他项目后，固定入口会指向新项目，各项目的审核链接仍然独立。不要把临时地址写入笔记。
 
 **交付时明确提供三个入口**，分别链接最终笔记文件夹和正文（`output`、`deliverable`）、审核网页（`review_url`）及项目工作台（`workspace_url`）。另附 `review` 指向的文字报告。说明页数、检查结果、实际目视范围和待确认数。未目视核对时明确说明。网页仅在本机会话有效，服务关闭或宿主无法保持服务时，提供带实际项目路径的 `python scripts/studio.py --work "../笔记项目" --open` 重开命令，不编造链接。
 

@@ -272,8 +272,10 @@ def review(args):
             raise ValueError("--checked 不与 --open 或 --serve 同用")
         return visual_review.confirm(work, pages)
     if args.open or args.serve:
-        import review_server
-        return review_server.serve(work, pages, args.open)
+        import studio
+        scope = pages if args.pages is not None or args.boundaries else None
+        studio.run(work=work, pages=scope, review=True, launch=args.open)
+        return {}
     return dict(visual_review.preview(work, pages, project.snapshot(work)), boundaries=report["boundaries"])
 
 
@@ -418,6 +420,8 @@ def main() -> None:
         if (work and not interactive and args.command not in ("metrics", "status", "history", "context", "plan")
                 and (success or args.command != "start")):
             metrics.record(work, args.command, time.perf_counter() - start_time, success)
+    if interactive:
+        return  # The studio has already printed the live URL, including on reuse.
     print(json.dumps(result, ensure_ascii=False))
     if result.get("failed") or result.get("review_error"):
         raise SystemExit(2)

@@ -40,7 +40,7 @@
 
 ## 复核页无法修改或打开阅读器
 
-直接打开 `work/.cache/checks/visual-review.html` 只能查看快照。用 `python scripts/flow.py review --work "../笔记项目" --open` 启动[交互校对](operations.md#交互校对)，保持终端运行。若提示版本变化，刷新后重新核对。
+直接打开 `work/.cache/checks/visual-review.html` 只能查看快照。用 `python scripts/flow.py review --work "../笔记项目" --open` 打开[交互校对](operations.md#交互校对)，保持首次启动服务的终端运行。若提示版本变化，刷新后重新核对。
 
 「用默认阅读器打开」调用运行 Python 的电脑上关联的 `.md` 应用。若系统没有图形桌面或未设置文件关联，可运行 `python scripts/flow.py review --work "../笔记项目"` 生成静态对照，再自行打开 `work/.cache/draft/review-pages.md`。要保留改字，请在交互校对页提交并重新交付。
 
@@ -54,8 +54,10 @@
 
 ## 如何重新打开工作台
 
-- 查看当前项目时运行 `python scripts/studio.py --work "../笔记项目" --open`。工作台只在本机提供服务，项目模式默认使用随机端口。关闭服务后再次运行同一命令，使用新地址。
-- 只管理规则时运行 `python scripts/studio.py --open`，默认地址为 `127.0.0.1:18642`。端口被占用时可加 `--port 0`，使用终端输出的实际地址。
+- 默认入口为 [http://127.0.0.1:18642/](http://127.0.0.1:18642/)。只管理规则时运行 `python scripts/studio.py --open`，打开项目时运行 `python scripts/studio.py --work "../笔记项目" --open`。
+- **页面仍显示上一份笔记**　重新访问固定入口，或使用新项目的直达链接。旧审核链接始终对应原来的笔记。
+- **后续启动窗口自动关闭**　工作台会复用已有服务。关闭首次启动服务的终端后，所有页面都无法继续操作。重新运行项目启动命令，使用新返回的审核链接。
+- **其他程序占用了端口**　工作台会报错。可在上述命令后手动加 `--port 0` 临时使用空闲端口，按终端输出的实际地址访问。
 
 ## 工作台与命令行结果不同
 
