@@ -26,11 +26,11 @@ class InstallTest(unittest.TestCase):
     @patch("install.find_spec", return_value=True)
     @patch("subprocess.run")
     def test_create_then_reuse(self, run, _spec):
-        self.invoke("--images-only")
+        self.invoke()
         create, pip, doctor = run.call_args_list
         self.assertEqual(create.args[0], [sys.executable, "-m", "venv", ".venv"])
         python = doctor.args[0][0]
-        self.assertEqual(pip.args[0], [python, "-m", "pip", "install", "pillow>=10.0"])
+        self.assertEqual(pip.args[0], [python, "-m", "pip", "install", "-r", "requirements.txt"])
         self.assertEqual(doctor.args[0][1:], ["scripts/doctor.py"])
         for call in run.call_args_list:
             self.assertEqual(call.kwargs, {"cwd": self.root, "check": True})

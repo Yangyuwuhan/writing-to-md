@@ -4,7 +4,7 @@
 Usage:
     python doctor.py [--work <project>] [--json]
 
-Check Python, Pillow, the optional PDF engine, required paths, writability
+Check Python, Pillow, the PDF engine, required paths, writability
 and disk space. Exit code 0 means ready (warnings allowed), 1 means failure.
 """
 from __future__ import annotations
@@ -92,25 +92,15 @@ def main() -> None:
         checks.append({"name": name, "status": "ok" if ok else "fail", "detail": detail, "hint": hint})
 
     add("python", sys.version_info >= (3, 10), sys.version.split()[0], "需要 Python >= 3.10")
-    for name, module, attr, hint in (
-        ("pillow", "PIL", "__version__", "pip install -r requirements.txt"),
-        ("pdf-engine", "pypdfium2", "PYPDFIUM_INFO", ""),
+    for name, module, attr in (
+        ("pillow", "PIL.Image", "__version__"),
+        ("pdf-engine", "pypdfium2", "PYPDFIUM_INFO"),
     ):
         try:
             version = getattr(importlib.import_module(module), attr, "?")
             add(name, True, str(version), "")
         except Exception as exc:
-            if name == "pdf-engine":
-                warnings.append(
-                    {
-                        "name": name,
-                        "status": "warn",
-                        "detail": repr(exc),
-                        "hint": "PDF 输入需要 pypdfium2；纯图片任务可继续",
-                    }
-                )
-            else:
-                add(name, False, repr(exc), hint)
+            add(name, False, repr(exc), "在 Skill 目录重新运行 python install.py，使用安装器输出的 Python 路径")
 
     skill_version = check_skill(checks)
     check_work(args.work, checks, warnings)
@@ -134,6 +124,7 @@ def main() -> None:
     else:
         if skill_version:
             print(f"writing-to-md {skill_version}")
+        print(f"Skill: {SKILL_DIR}")
         for item in checks:
             label = {"ok": "ok  ", "warn": "warn", "fail": "FAIL"}[item["status"]]
             print(f"[{label}] {item['name']:<16} {item['detail']}")
