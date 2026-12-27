@@ -1,10 +1,12 @@
 """Module library, portable profiles and generated rule files."""
 import copy
+from datetime import datetime
 import json
 import os
 from pathlib import Path
 import re
 import tempfile
+from uuid import uuid4
 
 BASE = Path(__file__).resolve().parents[1]
 LAYOUTS = ("plain", "bold", "heading", "quote", "alert", "template")
@@ -134,6 +136,33 @@ def load_rule(id, root=None):
     if check_id(id) not in data["rules"]:
         raise ValueError(f"未找到规则 {id}")
     return resolve(data["rules"][id], data["modules"])
+
+
+def delete_rule(id, root=None, *, expected=None):
+    """Move a single user rule out of the library. Shared modules and snapshots stay put."""
+    from document import parse
+    if check_id(id) in builtin_ids()[0]:
+        raise ValueError("内置规则只读，不能删除")
+    base = user_root(root)
+    folder = base / "rules" / id
+    trash = base / "trash"
+    for path in (folder.parent, folder, trash):
+        if path.is_relative_to(BASE) or path.is_symlink() or path.resolve() != path:
+            raise ValueError(f"规则目录必须在独立用户库内且不可使用链接 {path}")
+    source = folder / "rule.json"
+    if not folder.is_dir() or not source.is_file():
+        raise ValueError(f"未找到用户规则 {id}")
+    for path in folder.iterdir():
+        if (path.name not in {"rule.json", "RULE.md", "GUIDE.md", "schema.json"}
+                or path.is_symlink() or path.resolve() != path or not path.is_file()):
+            raise ValueError(f"规则目录包含额外文件或链接，请先检查 {path}")
+    saved = parse(source.read_text(encoding="utf-8-sig"))
+    check_header(saved, "overrides")
+    if saved["id"] != id or (expected is not None and expected != saved):
+        raise ValueError("规则已变化，请刷新后重新确认")
+    trash.mkdir(exist_ok=True)
+    backup = trash / f"{id}-{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:8]}"
+    return folder.rename(backup)
 
 
 def dump(data):

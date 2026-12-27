@@ -10,6 +10,9 @@ def read(path):
 
 
 def run(args):
+    if args.command == "delete":
+        backup = rb.delete_rule(args.id, args.library)
+        return {"id": args.id, "backup": str(backup)}
     data = rb.library(args.library)
     if args.command == "list":
         return {k: {key: item["name"] for key, item in group.items()} for k, group in data.items()}
@@ -40,7 +43,8 @@ def main():
     parser.add_argument("--library", type=Path, help="独立用户库目录")
     commands = parser.add_subparsers(dest="command", required=True)
     for key, title in (("list", "列出规则及模块"), ("show", "输出原始规则 JSON"),
-                       ("clone", "复刻规则"), ("create", "创建新规则"), ("save", "保存规则 JSON，覆盖同 ID 用户项")):
+                       ("clone", "复刻规则"), ("create", "创建新规则"), ("save", "保存规则 JSON，覆盖同 ID 用户项"),
+                       ("delete", "将用户规则移至用户库的 trash 目录，保留共享模块")):
         sub = commands.add_parser(key, help=title)
         sub.add_argument("--library", type=Path, default=argparse.SUPPRESS)
         if key in ("clone", "show"):
@@ -54,6 +58,9 @@ def main():
         if key == "save":
             sub.add_argument("file")
             sub.add_argument("--modules", help="自定义模块 JSON 文件，键为模块 ID，值为模块定义")
+        if key == "delete":
+            sub.add_argument("id")
+            sub.add_argument("--yes", action="store_true", required=True, help="确认删除指定的用户规则")
     args = parser.parse_args()
     try:
         print(rb.dump(run(args)), end="")

@@ -104,6 +104,9 @@ class RulesTest(unittest.TestCase):
             rb.save_rule(daily, {}, self.root)
         with self.assertRaises(ValueError):
             rb.save_rule(dict(daily, id="personal"), {"date": self.data["modules"]["date"]}, self.root)
+        for key in ("daily", "study", "../custom", "missing"):
+            with self.assertRaises(ValueError):
+                rb.delete_rule(key, self.root)
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_shared_module(self):
@@ -119,6 +122,13 @@ class RulesTest(unittest.TestCase):
             rb.save_rule(rule, {"topic": dict(item, examples=[{"topic": [{"math": "x"}]}])}, self.root)
         self.assertEqual(rb.load_rule("one", self.root)["modules"][-1]["cue"], "新的提示")
         self.assertNotIn("one", rb.library(self.root / "other")["rules"])
+        with self.assertRaises(ValueError):
+            rb.delete_rule("one", self.root, expected=dict(rule, name="旧规则名"))
+        backup = rb.delete_rule("one", self.root, expected=rule)
+        self.assertNotIn("one", rb.library(self.root)["rules"])
+        self.assertEqual(json.loads((backup / "rule.json").read_bytes()), rule)
+        self.assertEqual(rb.load_rule("two", self.root)["modules"][-1]["cue"], "新的提示")
+        self.assertNotIn("新的提示", rb.artifacts(rb.validate_profile(snapshot))["RULE.md"])
 
     def test_can_clone_basic_types(self):
         copies = {}
@@ -156,6 +166,14 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf8"), "stale")
         run("build_rules.py", "--rule", "another", "--library", self.root)
         run("build_rules.py", "--check", "--library", self.root)
+        run("rules.py", "delete", "another", "--library", self.root, expect=2)
+        self.assertTrue(path.is_file())
+        response = run("rules.py", "delete", "another", "--yes", "--library", self.root)
+        backup = Path(json.loads(response.stdout)["backup"])
+        self.assertEqual(backup.parent, self.root.resolve() / "trash")
+        self.assertFalse(path.parent.exists())
+        run("rules.py", "save", backup / "rule.json", "--library", self.root)
+        self.assertTrue(path.is_file())
 
 
 if __name__ == "__main__":
