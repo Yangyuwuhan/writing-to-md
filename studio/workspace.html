@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{title} · writing-to-md</title>
+  <style>{css}</style>
+  <script src="workspace.js" defer></script>
+</head>
+<body>
+{toolbar}
+<main>
+  <header>
+    <div class="intro">
+      <div class="meta"><span class="tag">{status}</span>项目设置 <span>·</span> {rule}规则 <span>·</span> {mode}审核</div>
+      <h1>{title}</h1>
+      <div class="actions">
+        <button class="primary" data-target="note" {disabled}>
+          <svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8zM14 3v5h5M9 12h6M9 16h4"/></svg>打开笔记
+        </button>
+        <button data-target="folder" {disabled}>
+          <svg viewBox="0 0 24 24"><path d="M2.5 19.5v-15h7l2 3h10v12zM3 10h18"/></svg>打开文件夹
+        </button>
+        <a href="{review}">开始校对 <span>↗</span></a>
+      </div>
+    </div>
+    <div class="art" aria-hidden="true" {cover}><div class="paper"><img src="cover" alt=""></div></div>
+  </header>
+  <div role="status" id="message"></div>
+  <section class="stats" aria-label="当前进度">
+    <div><label for="progress">转录进度</label><strong>{done} <small>/ {total} 页</small></strong>
+      <progress id="progress" value="{done}" max="{total}">{percent}%</progress></div>
+    <div><span>已目视复核</span><strong>{checked} <small>页</small></strong></div>
+    <div><span>待确认疑点</span><strong>{doubts} <small>处</small></strong></div>
+    <div><span>插图与裁图</span><strong>{figures} <small>张</small></strong></div>
+  </section>
+  <div class="columns">
+    <section>
+      <div class="heading"><h2>待确认疑点</h2><a href="{review}">查看全部页面 <span>→</span></a></div>
+      <div class="items">{entries}</div>
+    </section>
+    <section>
+      <div class="heading"><h2>项目资料</h2></div>
+      <div class="resources">
+        <button data-target="report" {report}>
+          <svg viewBox="0 0 24 24"><path d="M8 4H4v17h16V4h-4M8 3h8v4H8zM8 11h8M8 15h5"/></svg>打开审核报告<span>↗</span>
+        </button>
+        <a href="rules/"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>规则与模块<span>→</span></a>
+      </div>
+      <div class="details">本次成稿 · {filename}</div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

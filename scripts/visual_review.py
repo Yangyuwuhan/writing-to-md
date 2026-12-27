@@ -157,12 +157,16 @@ def question_card(doc, q, number, image, item, live):
     return "".join(details) + "</div>"
 
 
-def panel(sections, pages, live):
+def panel(sections, pages, live, toolbar):
     title = "逐页校对"
     css = (hwlib.ASSETS / "review.css").read_text(encoding="utf8")
+    if not toolbar:
+        toolbar = '<div class="standalone"><b>W</b> writing-to-md</div>'
+    if not pages:
+        sections.append('<section>暂无可校对的页稿。提交后刷新页面即可查看。</section>')
     nav = "".join(f'<a href="#p{p}">第 {p} 页</a>' for p in pages)
     if live:
-        control = '<button data-action="open">用默认阅读器打开</button>'
+        control = '<button data-action="open">用默认阅读器打开</button>' if pages else ''
         script = '<script defer src="review.js"></script>'
         hint = '解决疑点会保存新版本。核对改动后，请单独登记本页。'
     else:
@@ -174,11 +178,11 @@ def panel(sections, pages, live):
     return (f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{title}</title>'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
-            f'<style>{css}</style>{script}<body><header><div><small>writing-to-md　/　共 {len(pages)} 页</small>'
+            f'<style>{css}</style>{script}<body>{toolbar}<main><header><div><small>共 {len(pages)} 页</small>'
             f'<h1>{title}</h1></div>{control}</header><div class="muted">{hint}</div>'
             '<div class="muted">简易预览保留公式和流程图源码。外部阅读器中的修改不会写回项目。</div>'
             f'<nav><div class="pages">{nav}</div><div role="status" id="message"></div></nav>'
-            + "\n".join(sections) + "</body></html>\n")
+            + "\n".join(sections) + "</main></body></html>\n")
 
 
 def image_url(path):
@@ -242,7 +246,7 @@ def export_markdown(work, pages, style):
     return write_markdown(work, results)
 
 
-def preview(work: Path, pages, style, *, live=False):
+def preview(work: Path, pages, style, *, live=False, toolbar=""):
     from crop_review import sheets
     work = work.resolve()
     index = page_index(work)
@@ -282,7 +286,8 @@ def preview(work: Path, pages, style, *, live=False):
                 marks.append(f'<span class="mark" style="left:{l/10}%;top:{t/10}%;width:{(r-l)/10}%;height:{(b-t)/10}%"></span>')
             cards.append(question_card(doc, q, i, image, item, live))
         links = (before + f'<h3>当前页原图</h3><a class="sheet" href="{image}" target="_blank" rel="noopener">'
-                 f'<img loading="lazy" src="{image}" alt="原稿第 {item["source_index"]} 页">{"".join(marks)}</a>')
+                 f'<img loading="lazy" src="{image}" alt="原稿第 {item["source_index"]} 页" '
+                 f'width="{int(item["width"])}" height="{int(item["height"])}">{"".join(marks)}</a>')
         alerts = "".join(f"<li>{escape(h)}</li>" for h in hints)
         note = f"<aside><ul>{alerts}</ul></aside>" if alerts else ""
         source = f"<details><summary>查看 JSON 源稿</summary><pre>{escape(raw)}</pre></details>"
@@ -316,7 +321,7 @@ def preview(work: Path, pages, style, *, live=False):
         if None not in stamp["files"].values():
             records.append((checks / "visual" / (journal.stem + ".json"), dict(signature=stamp, at=now())))
     target = checks / "visual-review.html"
-    html = panel(sections, pages, live)
+    html = panel(sections, pages, live, toolbar)
     if not live:
         note_path = write_markdown(work, results)
         hwlib.write_text(target, html)

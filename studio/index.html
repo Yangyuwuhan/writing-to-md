@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>写页 · 转录规则工作室</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23235546'/%3E%3Ctext x='5' y='24' fill='white' font-size='22'%3E写%3C/text%3E%3C/svg%3E">
+  <title>规则与模块 · writing-to-md</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
 </head>
 <body>
+<!--navigation-->
 <header>
-  <strong><i>写</i> 写页 <span>规则工作室</span></strong>
+  <strong>规则与模块</strong>
   <div class="row">
     <button id="new">＋ 新建规则</button><button id="clone">复刻规则</button>
     <button id="export">导出规则</button><button class="primary" id="save" disabled>保存规则</button>
@@ -21,6 +21,7 @@
   <aside>
     <label>规则库<select id="profiles"></select></label>
     <small id="origin"></small>
+    <small id="project-hint" hidden></small>
     <div class="row section"><b id="count">模块</b><button id="add">＋ 添加</button></div>
     <nav id="modules"></nav>
   </aside>

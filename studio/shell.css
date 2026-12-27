@@ -1,0 +1,15 @@
+.wt-bar,.wt-name,.wt-bar [role=navigation]{display:flex;align-items:center}
+.wt-bar{gap:clamp(20px,5vw,90px);padding:0 3.6vw;background:#fff;border-bottom:1px solid #e6e6e6;color:#141414;font:14px/1.4 "Segoe UI","Microsoft YaHei",sans-serif}
+.wt-bar a{color:inherit;text-decoration:none}
+.wt-name{font:650 17px/1 "Segoe UI",sans-serif;letter-spacing:-.55px;gap:11px;white-space:nowrap}
+.wt-name b,.standalone b{display:grid;place-items:center;background:#121212;color:white;font:800 22px/1 Arial,sans-serif;letter-spacing:-1px;border-radius:8px;width:35px;height:35px}
+.wt-bar [role=navigation]{gap:clamp(16px,3vw,42px)}
+.wt-bar [role=navigation] a{color:#666;padding:22px 0 19px;border-bottom:3px solid transparent;white-space:nowrap}
+.wt-bar [role=navigation] a:hover{color:#111}
+.wt-bar [aria-current=page]{font-weight:650;color:#111!important;border-bottom-color:#181818!important}
+.wt-version{margin-left:auto;color:#636363;font:12px/1.4 Consolas,monospace}
+@media(max-width:700px){
+.wt-bar{flex-wrap:wrap;gap:2px;padding:14px 16px 0}
+.wt-bar [role=navigation]{order:3;width:100%;gap:24px;font-size:13px}
+.wt-bar [role=navigation] a{padding:12px 0 10px}
+}

@@ -229,6 +229,7 @@ def finish(work, title=None, requested=None, force=False, *, cached=None, allow_
     return dict(output=str(final), released=report["ok"], pages=len(pages), images=count,
                 deliverable=str(final / note.name), entry=str(review_file), review=str(review_file),
                 manifest=str(metadata), json_dir=str(final / "json") if keep_json else None,
+                workspace_command=[sys.executable, str(hwlib.SKILL_DIR / "scripts/studio.py"), "--work", str(work)],
                 backup=backup, warnings=manifest["warnings"],
                 open_questions=manifest["open_questions"], review_mode=visual["mode"], visual_review=visual,
                 boundaries=manifest["boundaries"])

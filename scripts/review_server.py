@@ -60,13 +60,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(payload)))
+        try:
+            self.end_headers()
+            self.wfile.write(payload)
+        except ConnectionError:
+            # A browser may cancel outstanding page images when navigating away.
+            self.close_connection = True
+
+    def end_headers(self):
+        # Include the same protections on errors produced by BaseHTTPRequestHandler.
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; "
-                         "style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'")
-        self.end_headers()
-        self.wfile.write(payload)
+                         "style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+        super().end_headers()
 
     def do_GET(self):
         server = self.server
@@ -75,7 +83,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == server.checks + "visual-review.html":
                 with server.lock:
-                    html, reports = review.preview(server.work, server.pages, project.snapshot(server.work), live=True)
+                    toolbar = ""
+                    if server.workspace:
+                        # Follow the completed pages only for the full project workspace.
+                        # Standalone review sessions stay confined to the selected pages.
+                        server.pages = project.inspect(server.work)[0]["completed"]
+                        toolbar = server.navigation("review")
+                    html, reports = review.preview(server.work, server.pages, project.snapshot(server.work),
+                                                   live=True, toolbar=toolbar)
                     files = set()
                     index = project.page_index(server.work)
                     for item in reports:
@@ -121,8 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"error": str(exc)}, status=400)
 
 
-def create_server(work, pages):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+def configure(server, work, pages, *, workspace=False):
+    server.workspace = workspace
     server.work, server.pages = work.resolve(), list(pages)
     server.host = f"127.0.0.1:{server.server_port}"
     server.base = "/" + secrets.token_urlsafe(20) + "/"
@@ -131,6 +146,10 @@ def create_server(work, pages):
     server.images = {}
     server.lock = threading.Lock()
     return server
+
+
+def create_server(work, pages):
+    return configure(ThreadingHTTPServer(("127.0.0.1", 0), Handler), work, pages)
 
 
 def serve(work, pages, launch):

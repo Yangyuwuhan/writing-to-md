@@ -45,7 +45,7 @@ function toast(text) {
   notice = setTimeout(() => node.hidden = true, 4000)
 }
 async function api(path, data) {
-  const response = await fetch(path, data && {
+  const response = await fetch('.' + path, data && {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
   })
   const body = await response.json()
@@ -385,5 +385,12 @@ $('save').onclick = async()=>{
 window.onbeforeunload = e=>{if (dirty) {e.preventDefault();e.returnValue = true}}
 api('/config').then(config=>{
   db = config
-  switchRule(db.rules.study)
+  const linked = db.initialRule && own(db.rules,db.initialRule)
+  if (db.initialRule) {
+    $('project-hint').hidden = false
+    $('project-hint').textContent = linked
+      ? '修改规则库不会改变当前项目的规则快照。'
+      : '当前库中没有项目规则「'+db.initialRule+'」。请用建项目时的 --library 重开。当前项目的规则快照保持不变。'
+  }
+  switchRule(linked ? db.rules[db.initialRule] : db.rules.study)
 }).catch(error=>diagnostics(error.message,true))
