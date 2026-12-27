@@ -18,8 +18,8 @@ import webbrowser
 sys.dont_write_bytecode = True
 
 import hwlib
+import page_schema
 import project
-import review_markdown
 import review_server
 import rulebook
 import workspace
@@ -231,10 +231,10 @@ class Handler(review_server.Handler):
                 markdown, _ = preview(source, profile)
                 self.server.open_preview(markdown)
                 return self.reply({"opened": True})
-            result = dict(profile=profile, artifacts=rulebook.artifacts(profile), source=source)
+            rulebook.check_examples(profile, profile["modules"])
+            result = dict(profile=profile, instructions=page_schema.instructions(profile), source=source)
             try:
                 result["markdown"], result["warnings"] = preview(source, profile)
-                result["html"] = review_markdown.render(result["markdown"])
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 result["previewError"] = str(exc)
             self.reply(result)

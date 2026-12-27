@@ -26,7 +26,7 @@ function download(name, value, type = 'text/plain') {
 }
 
 const pretty = value => JSON.stringify(value, null, 2)
-let db, rule, current, tab = 'preview', sourceMode = 'all', dirty = false
+let db, rule, current, tab = 'markdown', sourceMode = 'single', dirty = false
 let changes = {}, shared = false, invalid = new Map(), result, requestSerial = 0, timer
 const readonly = () => db.builtinRules.includes(rule.id)
 const base = id => changes[id] ?? db.modules[id]
@@ -99,6 +99,7 @@ function newIdentity(items) {
 function switchRule(next, draft = false) {
   rule = copy(next)
   current = rule.modules[0]
+  if (sourceMode !== 'custom') sourceMode = 'single'
   changes = {}
   invalid.clear()
   dirty = draft
@@ -126,6 +127,7 @@ $('clone').onclick = () => newRule(true)
 
 function selectModule(id) {
   current = id
+  if (sourceMode !== 'custom') sourceMode = 'single'
   shared = own(changes,id) && !rule.overrides[id]
   draw()
 }
@@ -285,7 +287,7 @@ function drawEditor() {
       changed()
     }
   },locked)
-  box.append(element('small','公式写在文本中。整块笔色用 ink，局部用【【red:内容】】，疑点填入 doubt。'))
+  if (!locked) box.append(element('small','示例用于试排，保存后会写入规则。请勿填入私人笔记。'))
 }
 
 function diagnostics(message,error = false) {
@@ -294,22 +296,30 @@ function diagnostics(message,error = false) {
 }
 function output() {
   if (tab === 'json') return ['page.json',$('json-source').value]
-  if (['preview','markdown'].includes(tab)) return ['preview.md',result?.markdown]
-  return [tab,result?.artifacts[tab]]
+  if (tab === 'markdown') return ['preview.md',result?.markdown]
+  return ['RULE.md',result?.instructions]
 }
 function showTab(next) {
   tab = next
-  for (const node of $('tabs').children) node.classList.toggle('active',node.dataset.tab === next)
-  $('live-preview').hidden = next !== 'preview'
-  $('preview-hint').hidden = next !== 'preview'
-  $('open-reader').hidden = !['preview','markdown','json'].includes(next)
+  for (const node of $('tabs').children) node.setAttribute('aria-pressed',node.dataset.tab === next)
+  $('single').setAttribute('aria-pressed',sourceMode === 'single')
+  $('examples').setAttribute('aria-pressed',sourceMode === 'all')
+  $('samples').hidden = $('open-reader').hidden = next === 'RULE.md'
   $('open-reader').disabled = !result?.markdown
   $('json-source').hidden = next !== 'json'
-  $('code').hidden = ['preview','json'].includes(next)
+  $('code').hidden = next === 'json'
   const [name,value] = output()
   $('code').textContent = $('code').hidden ? '' : value ?? ''
   $('download').disabled = value == null
   $('download').title = name
+  if (result) {
+    if (next === 'RULE.md') diagnostics('')
+    else if (result.previewError) diagnostics(result.previewError,true)
+    else {
+      const hints = sourceMode === 'custom' ? ['试排稿不会随规则保存。'] : []
+      diagnostics([...hints,...result.warnings].join(' · '))
+    }
+  }
 }
 function schedule() {
   const serial = ++requestSerial
@@ -327,14 +337,8 @@ function schedule() {
       if (sourceMode !== 'custom') $('json-source').value = result.source
       state()
       showTab(tab)
-      if (result.previewError) throw Error(result.previewError)
-      // The server escapes the manuscript and emits a limited set of tags.
-      $('live-preview').innerHTML = result.html || '<p>源稿为空。在「JSON」中输入内容。</p>'
-      diagnostics(({custom:'试排稿 · 不随规则保存',single:'当前模块示例',all:'全套模块示例'})[sourceMode] +
-        (result.warnings.length ? ' · '+result.warnings.join(' · ') : ' · 已更新'))
     } catch (error) {
       if (serial !== requestSerial) return
-      if (!result?.markdown) $('live-preview').replaceChildren()
       diagnostics(error.message,true)
     }
   },165)
@@ -348,7 +352,6 @@ function sample(mode) {
 }
 $('single').onclick = ()=>sample('single')
 $('examples').onclick = ()=>sample('all')
-$('open-json').onclick = ()=>$('file').click()
 $('open-reader').onclick = async()=>{
   $('open-reader').disabled = true
   try {
@@ -356,15 +359,6 @@ $('open-reader').onclick = async()=>{
     toast('已请求默认阅读器打开临时副本')
   } catch (error) { toast(error.message+'，也可以下载 Markdown 后自行打开。') }
   finally { $('open-reader').disabled = !result?.markdown }
-}
-$('file').onchange = async()=>{
-  const file = $('file').files[0]
-  if (!file) return
-  $('file').value = ''
-  if (file.size > 480000) return toast('文件超过 480 KB')
-  $('json-source').value = await file.text()
-  showTab('json')
-  $('json-source').oninput()
 }
 $('download').onclick = ()=>download(...output())
 $('export').onclick = ()=>download(rule.id+'.json',pretty(result.profile),'application/json')
@@ -378,7 +372,7 @@ $('save').onclick = async()=>{
     const key = current
     switchRule(db.rules[rule.id])
     selectModule(key)
-    toast('已保存到用户库，并生成 Agent 文档、手册和 Schema')
+    toast('规则已保存到用户库')
   } catch (error) { toast(error.message) }
   finally { document.querySelector('main').inert = document.querySelector('header').inert = false }
 }

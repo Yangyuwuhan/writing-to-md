@@ -91,9 +91,11 @@
 
 > 用「数学错题本」规则转录这次的周练。
 
-想自己调整时，让 Agent 打开 **writing-to-md 工作台**，或在 Windows 上双击技能目录下的 [Studio.cmd](Studio.cmd)。未打开项目时，工作台直接显示「规则与模块」。选择「复刻规则」或「新建规则」，添加模块、调整识别提示和版式，查看示例后保存。
+想自己调整时，让 Agent 打开 **writing-to-md 工作台**，或在 Windows 上双击技能目录下的 [Studio.cmd](Studio.cmd)。未打开项目时，工作台直接显示「规则与模块」。选中模块即可查看它的 Markdown 源码，切换到「全套示例」可以读完整的示例笔记。
 
-[![未打开项目时的工作台，左侧选择规则和模块，中间调整版式，右侧试排示例](tests/notebooks/examples/workspace.png)](tests/notebooks/examples/workspace.png)
+选择「复刻规则」或「新建规则」，添加模块、调整识别提示和版式。点击「用默认阅读器打开」查看排版效果，满意后保存规则。
+
+[![未打开项目时的工作台，左侧选择模块，中间调整版式，右侧显示当前模块的 Markdown 源码](tests/notebooks/examples/workspace.png)](tests/notebooks/examples/workspace.png)
 
 内置规则只读。修改共享模块会影响引用它的其他规则，想独立修改时可复刻模块。自定义内容默认保存在 `~/.writing-to-md`，已开始的项目沿用创建时的规则。[了解规则与模块](references/output-spec.md#创建和复用规则)
 

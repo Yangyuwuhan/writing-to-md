@@ -54,13 +54,16 @@ class StudioTest(unittest.TestCase):
         payload = {"rule": rule, "source": '["私密稿 $x+1$"]'}
         result = self.request("/render", payload)
         self.assertIn("私密稿", result["markdown"])
-        self.assertIn("<p>私密稿 $x+1$</p>", result["html"])
+        self.assertNotIn("html", result)
+        self.assertNotIn("artifacts", result)
         self.assertIn("previewError", self.request("/render", dict(payload, source="{}")))
         self.assertFalse(list(self.root.iterdir()))
         self.request("/save", payload)
-        for name in ("RULE.md", "GUIDE.md", "schema.json"):
+        expected = studio.rulebook.artifacts(result["profile"])
+        self.assertEqual(expected["RULE.md"], result["instructions"])
+        for name, text in expected.items():
             saved = (self.root / "rules" / "demo" / name).read_text(encoding="utf8")
-            self.assertEqual(saved, result["artifacts"][name])
+            self.assertEqual(saved, text)
             self.assertNotIn("私密稿", saved)
         self.assertEqual(self.request("/config")["rules"]["demo"], rule)
 
