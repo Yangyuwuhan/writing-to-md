@@ -16,7 +16,7 @@ python tests/smoke.py
 | --- | --- |
 | `doctor.py` | 环境和关键路径符合运行要求。Skill 文件仅检查是否存在，不比对内容哈希、不编译所有脚本 |
 | `build_rules.py --check` | 选定库的规则引用和示例可用，生成的两份文档和 Schema 与定义一致。此命令不更新生成文件 |
-| `tests/smoke.py` | 运行 `tests/test_*.py`。使用合成数据和临时目录，覆盖导入、页稿、规则、裁图、复核、版本、交付包及工作室接口。以最后的 `all Python suites passed` 为准 |
+| `tests/smoke.py` | 运行 `tests/test_*.py`。使用合成数据和临时目录，覆盖导入、页稿、规则、裁图、复核、版本、交付包及工作台接口。以最后的 `all Python suites passed` 为准 |
 
 只检查某一规则时可运行 `python scripts/build_rules.py --rule study --check`。默认会加载用户库。如果只想检查随包规则，给构建命令的 `--library` 指定一个独立的空目录。
 
@@ -25,13 +25,13 @@ python tests/smoke.py
 | 命令 | 覆盖范围 |
 | --- | --- |
 | `python tests/test_doctor.py` | 环境自检与安装清单 |
-| `python tests/test_planning.py` | 100 页分 5 组、跳选与续做、分工边界复核及失效、引用原件和缓存清理 |
+| `python tests/test_planning.py` | 100 页分 10 组、每轮最多 5 组，跳选与续做、分工边界复核及失效、引用原件和缓存清理 |
 | `python tests/test_flow.py` | 快速交付不留草稿、审核升级、改框与恢复、调试记录 |
 | `python tests/test_journal.py` | 交稿时发生改动、文件被占用、损坏稿件恢复、修订失败回滚 |
 | `python tests/test_export.py` | 同名目录与正文、空图片目录、逐页 JSON 原样导出、外部修改保护和发布回滚 |
 | `python tests/test_pipeline.py` | 交付检查、发布失败回滚、发布前收到新稿 |
 
-工作室与逐页校对的浏览器交互测试分别运行 `node tests/browser.cjs` 和 `node tests/review_browser.cjs`。两者需要 Node.js 能解析 `playwright`，并有可用的 Chromium。用已安装的 Edge 时将 `BROWSER_CHANNEL` 设为 `msedge`，`PYTHON` 可指定虚拟环境解释器。测试会模拟系统阅读器的启动。日常转录和打开工作室都不依赖这套测试工具。
+工作台规则编辑与逐页校对的浏览器交互测试分别运行 `node tests/browser.cjs` 和 `node tests/review_browser.cjs`。两者需要 Node.js 能解析 `playwright`，并有可用的 Chromium。用已安装的 Edge 时将 `BROWSER_CHANNEL` 设为 `msedge`，`PYTHON` 可指定虚拟环境解释器。测试会模拟系统阅读器的启动。日常转录和打开工作台都不依赖这套测试工具。
 
 ## 回放模拟笔记
 
@@ -64,7 +64,7 @@ B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 �
 | 学习笔记 | 题号和默认标签是否重复，是否补写了空白解答，公式、颜色边界、表格空格与图内标签是否保留 |
 | 箭头旁批 | 检查 A2 的脚注是否在独立公式外，批注是否指明 `h²`。同段多处标号不能错位，目标不明要保留旁批并提示复核 |
 | 选页与续写 | [单独选择 A5](../tests/notebooks/README.md#只转录续写页)，核对模型依次看过 A4、A5，交付包仅含 A5，续写位置不补默认标签 |
-| 连续分工 | A 组 6 页用 `focused` 和 `plan --workers 3`。第 3 组先看 A4，只写 A5、A6。核对 A2–A3、A4–A5 两处交接，检查重抄、漏抄和标签 |
+| 连续分工 | A 组 6 页用 `focused` 和 `plan --workers 3 --target-pages 2`。第 3 组先看 A4，只写 A5、A6，转录 A6 时可复用上文中的 A5。核对 A2–A3、A4–A5 两处交接，检查重抄、漏抄和标签 |
 | 日常记录 | 是否选对日期、补充和正文，普通问号是否被误判为疑点 |
 | 涂改和缺字 | 改后的文字进入正文，原读法进入报告。核对句读、同块多个疑点、整行看不清与真正空白页 |
 | 审核与修订 | 重点模式覆盖疑点、警告、裁图和续写页。完整模式含空白页。检查疑点放大区域、修订后的新版本、旧登记失效和重新交付 |

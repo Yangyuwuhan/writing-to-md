@@ -4,12 +4,11 @@
 
 ## 安装选项
 
-`python install.py` 会在技能目录中创建或复用 `.venv`，安装 [requirements.txt](../requirements.txt) 中的依赖并执行 `doctor.py`。后续命令用安装完成时打印的 Python 路径。可用 `python install.py --help` 查看选项。
+用 Python 3.10+ 运行 `python install.py`。安装器在技能目录中创建或复用 `.venv`，安装 [requirements.txt](../requirements.txt) 中的 Pillow 和 pypdfium2，并自检图片与 PDF 支持。后续命令用安装完成时打印的 Python 路径。
 
-- 只转图片时用 `python install.py --images-only`，只安装 Pillow 10.0+。已装的 PDF 引擎会保留。
 - 默认使用虚拟环境中的 pip，也可加 `--uv` 使用已安装的 `uv pip`。如果系统 Python 缺少 `ensurepip`，安装器会自动选用可用的 uv。在 Ubuntu 上也可以为当前 Python 安装对应的 `python3-venv` 软件包。
 - 离线安装前，在与目标环境的操作系统、架构和 Python 版本匹配的联网机器上运行 `python -m pip download --only-binary=:all: -r requirements.txt -d vendor/wheels`。将这个目录复制到目标技能目录下。只要 `vendor/wheels/` 存在，安装器就只从其中查找依赖。
-- 已有独立环境时，可直接使用该解释器运行 `python -m pip install -r requirements.txt` 和 `python scripts/doctor.py`。PDF 需要 pypdfium2 4.30+。
+- 已有独立环境时，可直接使用该解释器运行 `python -m pip install -r requirements.txt` 和 `python scripts/doctor.py`。
 
 ## 新建项目
 
@@ -20,6 +19,7 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 - `--input` 接受 PDF、PNG、JPG/JPEG、WEBP、TIF/TIFF、BMP 或目录。目录只读顶层，文件名按数字自然排序，例如 `2.png` 在 `10.png` 之前。PDF 和多帧图片按页或帧展开。检查返回的页数及 `warnings`，尤其注意被忽略的文件和近空白页。
 - `--work` 指向新目录或空目录。原件副本放入 `work/input/`，页图放入 `work/pages/`。工作目录不要和原稿或 Skill 目录混用。后续命令始终传项目根目录，不要传其下的 `work/`。
 - 按需替换 `--rule study` 或加 `--review-mode focused`、`--review-mode full`。创建时会保存规则和模块快照。后续改用户库不会改变该项目。
+- 长笔记建议加 `--compact`，先看页数和警告，省去整本的逐页任务清单。分工后由各代理用 `context --pages` 获取自己负责的页。
 - 大 PDF 不想保留额外副本时，给 `start` 加 `--reference`。两种模式都保留实际使用的 PNG，包括选区外的上一页。引用模式下，外部原件移动或变化时 `status` 的 `source_warnings` 会提示，仍可用导入时的页图继续工作。
 - 需要记录每次提交和运行耗时时，给 `start` 加 `--debug`。默认只保留当前稿、修订历史和必要的复核记录。
 
@@ -31,30 +31,34 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 
 ```bash
 python scripts/flow.py start --input "../课堂.pdf" --work "../课堂选页" --pages "2-3,5"
-python scripts/flow.py context --work "../课堂选页" --pages "1,3"
+python scripts/flow.py context --work "../课堂选页" --pages "1-3"
 ```
 
-| 项目页 | 依次查看的原稿页 | 只写当前页 |
+| 项目页 | 本次新打开的原稿页 | 只写当前页 |
 | --- | --- | --- |
 | 1 | 1、2 | `work/incoming/page-001.json` |
-| 2 | 2、3 | `work/incoming/page-002.json` |
+| 2 | 3（原稿第 2 页仍在上文中） | `work/incoming/page-002.json` |
 | 3 | 4、5 | `work/incoming/page-003.json` |
 
-`start` 返回全部任务，`context` 可重取指定页的任务。处理每页的模型都要读 `rule_document`，按 `page_list` 对应条目的 `images` 顺序实际看图。除原稿首页外，第一张是紧邻的上页，可能超出选页范围。只把最后一张的内容写入 `output_file`。并行时每个模型都要拿到自己的完整条目和规则，分工的首张同样适用。
+上表假设同一代理按顺序完成三页。`start` 默认返回全部任务，已有 `page_list` 可直接使用。`context` 用于单独取回任务，例如只接手项目第 2 页时传 `--pages "2"`，此时需先看原稿第 2 页，再转录原稿第 3 页。
+
+每个代理先读 `rule_document`，按 `page_list` 中的 `images` 顺序看图。任务开头或原稿跳页后，先看紧邻的上一张原稿（如有），即使它不在选区内。同一任务连续读图时复用上页，若上下文压缩后看不到它，或衔接难辨，就用 `previous_image` 回看。上一页只读，只将当前页写入 `output_file`。
 
 确认上页未写完时，在当前页首块加 `"continuation":true`。保留原稿已有标签，衔接不清用 `doubt` 记录。见[页稿格式](output-spec.md#续写和疑点定位)。
 
 ## 连续分页与边界复核
 
-主代理先规划再分发，例子使用 5 个可并行工作的代理。命令输出 JSON，子代理由宿主调度。
+普通笔记约 10 页可由主代理连续转录。待转录内容能分成多组且宿主支持并行时，再安排子代理。以下示例用 5 个并发名额，每组目标 10 页。
 
 ```bash
-python scripts/flow.py plan --work "../笔记项目" --workers 5
+python scripts/flow.py plan --work "../笔记项目" --workers 5 --target-pages 10 --compact
 ```
 
-1. 想先看分组可加 `--dry-run`。正式规划只在 `work/project.json` 写入分工边界。一次只由主代理安排分工，前一轮结束后再重新规划。
-2. 把 `assignments` 中的每个完整条目交给该 `round` 的对应 `worker`。它含 `pages`、`rule_document`、`instructions` 与 `page_list`，每页均有原图顺序和输出路径。子代理只写自己的文件，主代理统一提交。
-3. 100 页分 5 组时，每组 20 页。第 2 组从第 21 页起，先看第 20 页原图。续做时跳过已有规范页 `saved` 和待提交页 `incoming`，原有任务被切成若干连续段时可能分多轮执行。用 `status` 另查损坏或退回的稿件。
+`--workers` 是并发上限。`--target-pages` 默认 10，推导密集时可调小，文字稀疏时可调大。规划器把每段连续待写的项目页均分为接近目标大小的组。例如默认目标下 15 页仍为一组，16 页分两组各 8 页，100 页分 10 组。上例中 100 页分两轮完成，结果中的 `target_pages` 和 `rounds` 分别为 10 和 2。
+
+1. 主代理可先加 `--dry-run` 预览。正式规划只在 `work/project.json` 写入分工边界。按 `assignments` 中的 `round` 逐轮分派，子代理由宿主调度。
+2. 精简结果中每项只有 `round`、`worker` 和页码字符串 `pages`。把项目根目录和页码范围交给对应代理。例如第 2 组执行 `python scripts/flow.py context --work "../笔记项目" --pages "11-20"`，先看第 10 页，只写第 11 至 20 页。若未加 `--compact`，`pages` 是页号数组，直接分发含规则路径和逐页任务的完整条目即可。
+3. 子代理各自写稿，主代理统一提交。不支持子代理时，主代理可按组顺序处理。中断后先核实上一轮已停止，用 `status` 检查退回或损坏的稿件。重新规划会跳过已有规范页 `saved` 和待提交页 `incoming`。
 4. `boundaries` 只连接相邻的原稿页。分组中途接手的页与已有稿件之间也需要核对。若跳选原稿 3、5 页，第 5 页看第 4 页原图，两份转录稿之间不建边界。
 
 ```bash
@@ -127,7 +131,7 @@ python scripts/flow.py review --work "../笔记项目" --checked "2,4"
 
 快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改当前页图、上一页图、规则快照后，原登记会失效。新面板只显示本次选页，未受影响页的登记会保留。
 
-本次返回 `released: true` 后交付整个笔记文件夹。以返回路径为准，以下是示例项目中的相对位置。
+本次返回 `released: true` 后，向用户提供**最终笔记、审核网页和项目工作台**三个入口，另附文字审核报告。网页从[项目工作台](#项目工作台)取得，笔记和报告以 `finish` 返回的实际路径为准。
 
 | 返回字段 | 示例路径 | 用途 |
 | --- | --- | --- |
@@ -135,6 +139,22 @@ python scripts/flow.py review --work "../笔记项目" --checked "2,4"
 | `deliverable` | `高数课堂笔记/高数课堂笔记.md` | 阅读正文 |
 | `review` | `work/review.md` | 查看交付说明、正文链接、审核结果和疑点 |
 | `manifest` | `work/manifest.json` | 核对来源、页码、文件和复核记录 |
+
+### 项目工作台
+
+在项目所在电脑运行 `finish` 返回的 `workspace_command` 参数数组。Agent 可在后台启动该命令，读取标准输出的第一行 JSON。在 Windows 上，把包含 `work/` 的项目根目录拖到 `Studio.cmd` 上即可打开。也可以运行下列命令。
+
+```bash
+python scripts/studio.py --work "../笔记项目" --open
+```
+
+| 启动结果 | 页面 | 用途 |
+| --- | --- | --- |
+| `workspace_url` | 项目概览 | 查看转录进度、审核情况和成稿 |
+| `review_url` | 审核与校对 | 对照原稿、解决疑点和登记复核。快速模式也可打开 |
+| `rules_url` | 规则与模块 | 管理[用户规则库](output-spec.md#工作台)，当前项目仍使用原规则快照 |
+
+服务只在本机运行，默认随机分配端口。若建项目时指定了 `--library`，启动工作台时也传入同一个库。交付时给出实际可用的 `review_url` 和 `workspace_url`，保持服务运行。按 Ctrl+C 停止后，重新运行同一命令获取新地址。若宿主无法保持服务运行，提供重开命令。网址仅供本机访问，分享笔记只需发送 `output` 文件夹。
 
 ### 保留逐页 JSON
 

@@ -14,7 +14,9 @@
 
 ## Agent 提交的页稿
 
-`start` 和 `context` 在顶层返回 `page_list`，`plan` 在 `assignments` 的每个任务内返回各自的 `page_list`。逐页按 `images` 顺序先看上一原稿页（如有），再看当前页。只把当前页写到 `output_file`，即 `work/incoming/page-NNN.json`。`NNN` 是从 1 开始的项目页号，至少三位。一页一个 UTF-8 JSON 数组，以下是「学习」规则的示例。
+`start` 和 `context` 默认在顶层返回 `page_list`，`plan` 在各任务内返回 `page_list`。使用 `start --compact` 或 `plan --compact` 时，按[分工计划](operations.md#连续分页与边界复核)用 `context --pages` 取回负责页的条目。
+
+逐页按 `images` 顺序看图。任务起点或原稿跳页后先看紧邻的上页（如有），再看当前页。连续转录时复用上页，只新开当前图。上文不可用或衔接不明时，通过 `previous_image` 补看。只把当前页写到 `output_file`，即 `work/incoming/page-NNN.json`。`NNN` 是从 1 开始的项目页号，至少三位。一页一个 UTF-8 JSON 数组，以下是「学习」规则的示例。
 
 ```json
 [
@@ -109,16 +111,22 @@ $$\frac{4h+h^2}{h}$$
 
 ## 创建和复用规则
 
-### 工作室
+### 工作台
 
-运行 `python scripts/studio.py --open`。选择「复刻规则」或「新建规则」，填写新 ID。引用模块会共享定义，局部覆盖只影响当前规则。希望独立修改时用「复刻模块」。保存共享模块会更新引用它的其他用户规则。
+模块定义一类内容的识别条件、标签和版式。规则把多个模块组合起来，决定转录时可以使用哪些模块。可以直接告诉 Agent 想要的效果，例如「基于日常规则新建会议记录规则，新增风险模块。仅在原稿明确标出风险时使用，标签加粗，正文另起一段。先试排一条示例，等我确认后保存。」保存后，可让 Agent 用「会议记录」规则转录新笔记。
 
-- 用「当前模块」或「全套示例」检查效果。「打开 JSON」读取试排用的**页数组**。保存规则不会保存私人试排稿，要留稿请在 JSON 页下载。
+手动调整时，在[项目工作台](operations.md#项目工作台)进入「规则与模块」，或运行 `python scripts/studio.py --open` 直接管理规则。Windows 也可双击 Skill 目录中的 `Studio.cmd`。
+
+1. 选择「复刻规则」或「新建规则」，填写新 ID。
+2. 添加已有模块或新建内容模块，填写识别提示，调整标签和版式。引用模块会共享定义，局部覆盖只影响当前规则。希望独立修改时用「复刻模块」。
+3. 用「当前模块」或「全套示例」检查效果，再点「保存规则」。保存共享模块会更新引用它的其他用户规则。
+
+- 「打开 JSON」读取试排用的**页数组**。保存规则不会保存私人试排稿，要留稿请在 JSON 页下载。
 - 「导出规则」得到展开的规则快照，包含完整模块对象。命令行 `rules.py save` 接受下方的**规则源定义**，两种格式不能直接互换。备份可继续编辑的规则时保留用户库的 `rules/` 和 `modules/`。
 
 ### 命令行
 
-用户库默认放在 `~/.writing-to-md`，可用 `WTM_RULE_HOME` 或 `--library` 指向 Skill 目录外的独立位置。命令行、工作室、构建脚本和 `flow.py start` 要使用同一个库。`--library` 优先于环境变量。
+用户库默认放在 `~/.writing-to-md`，可用 `WTM_RULE_HOME` 或 `--library` 指向 Skill 目录外的独立位置。命令行、工作台、构建脚本和 `flow.py start` 要使用同一个库。`--library` 优先于环境变量。
 
 ```bash
 python scripts/rules.py list
