@@ -63,7 +63,8 @@ def start(args: argparse.Namespace) -> dict:
     project.freeze(work, profile, artifacts, args.review_mode, started, args.debug)
     result.update(format="json", review_mode=args.review_mode, output=str(work / "work/incoming"),
                   rule=dict(id=profile["id"], name=profile["name"], document=str(work / "work/rule/RULE.md")))
-    result.update(context(work))
+    if not args.compact:
+        result.update(context(work))
     result["preflight_warnings"] = doctor["warnings"]
     for warning in doctor["warnings"]:
         print(f"warning: {warning['name']}: {warning['detail']}", file=sys.stderr)
@@ -320,9 +321,13 @@ def main() -> None:
     starting.add_argument("--review-mode", choices=project.MODES, default="quick")
     starting.add_argument("--reference", action="store_true", help="keep page images without copying original files")
     starting.add_argument("--debug", action="store_true", help="keep detailed submission and timing records")
+    starting.add_argument("--compact", action="store_true", help="omit page tasks, retrieve them later with context")
     plan = commands.add_parser("plan", help="assign contiguous pending pages and register review boundaries")
     plan.add_argument("--work", type=Path, required=True)
-    plan.add_argument("--workers", type=int, required=True)
+    plan.add_argument("--workers", type=int, required=True, help="maximum concurrent workers")
+    plan.add_argument("--target-pages", type=int, default=planning.DEFAULT_TARGET,
+                      help="approximate pages per assignment (default: %(default)s)")
+    plan.add_argument("--compact", action="store_true", help="return ranges for context --pages without page tasks")
     plan.add_argument("--dry-run", action="store_true", help="inspect a plan without recording its boundaries")
     lookup = commands.add_parser("context", help="list previous and current images for a transcription task")
     lookup.add_argument("--work", type=Path, required=True)
@@ -383,7 +388,8 @@ def main() -> None:
         if args.command == "context":
             result = context(work, args.pages)
         elif args.command == "plan":
-            result = planning.plan(work, args.workers, dry_run=args.dry_run)
+            result = planning.plan(work, args.workers, target_pages=args.target_pages,
+                                   compact=args.compact, dry_run=args.dry_run)
         elif args.command == "status":
             work = args.work.expanduser().resolve()
             try:

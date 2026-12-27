@@ -17,7 +17,7 @@ async function main() {
   try {
     const start = flow('start','--input',path.join(__dirname,'notebooks/inputs/C'),
       '--pages','1-2','--rule','daily','--review-mode','full','--library',path.join(root,'lib'))
-    const plan = flow('plan','--workers','2')
+    const plan = flow('plan','--workers','2','--target-pages','1')
     assert.deepEqual(plan.boundaries,[[1,2]])
     for (const p of start.page_list) {
       fs.copyFileSync(path.join(__dirname,'notebooks/reference/C/page-00'+p.page+'.json'),p.output_file)

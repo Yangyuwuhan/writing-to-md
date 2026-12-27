@@ -33,25 +33,33 @@ class Planning(unittest.TestCase):
         return path
 
     def test_hundred_pages(self):
-        self.start(100, "--reference")
+        start = self.start(100, "--reference", "--compact")
+        self.assertNotIn("page_list", start)
+        self.assertEqual(start["pages"], 100)
         marker = self.state / "project.json"
         original = marker.read_bytes()
         self.flow("plan", "--workers", "0", fails=True)
-        dry = self.flow("plan", "--workers", "5", "--dry-run")
+        dry = self.flow("plan", "--workers", "5", "--compact", "--dry-run")
         self.assertEqual(original, marker.read_bytes())
         plan = self.flow("plan", "--workers", "5")
-        self.assertEqual(dry["assignments"], plan["assignments"])
-        self.assertEqual(plan["boundaries"], [[20,21],[40,41],[60,61],[80,81]])
+        self.assertEqual(plan["rounds"], 2)
+        self.assertEqual(plan["boundaries"], [[p,p+1] for p in range(10, 100, 10)])
+        self.assertEqual(dry["boundaries"], plan["boundaries"])
+        self.assertEqual(len(plan["assignments"]), 10)
         for i, job in enumerate(plan["assignments"]):
-            self.assertEqual(job["pages"], list(range(20*i+1, 20*i+21)))
-            self.assertEqual((job["worker"], job["round"]), (i+1, 1))
+            self.assertEqual(job["pages"], list(range(10*i+1, 10*i+11)))
+            self.assertEqual((job["worker"], job["round"]), (i%5+1, i//5+1))
+            self.assertEqual(dry["assignments"][i], dict(worker=job["worker"], round=job["round"],
+                                                          pages=f"{10*i+1}-{10*i+10}"))
             self.assertTrue(Path(job["rule_document"]).is_file())
             for p in job["page_list"]:
                 n = p["page"]
-                self.assertEqual(len(p["images"]), 1 if n == 1 else 2)
-                self.assertEqual(p["images"][-1], p["image"])
+                expected = [p["image"]]
                 if n > 1:
-                    self.assertEqual(Path(p["images"][0]).name, f"page-{n-1:03d}.png")
+                    self.assertEqual(Path(p["previous_image"]).name, f"page-{n-1:03d}.png")
+                    if n == job["pages"][0]:
+                        expected.insert(0, p["previous_image"])
+                self.assertEqual(p["images"], expected)
                 self.assertEqual(Path(p["output_file"]), self.write(n, f"原文 {n}"))
         self.assertEqual(len(self.flow("batch")["submitted"]), 100)
         self.assertFalse(self.flow("plan", "--workers", "3")["assignments"])
@@ -66,11 +74,11 @@ class Planning(unittest.TestCase):
                          {"project.json", "rule", "pages", "incoming", "transcripts", "manifest.json", "review.md"})
         self.assertFalse(list((self.state / "incoming").iterdir()))
         self.assertEqual(sum(f.is_file() for f in self.work.rglob("*")), 206)
-        self.assertEqual(len(self.flow("review", "--boundaries")["pages"]), 8)
+        self.assertEqual(len(self.flow("review", "--boundaries")["pages"]), 18)
 
     def test_boundary_even_without_continuation(self):
         self.start(6, "--review-mode", "focused")
-        plan = self.flow("plan", "--workers", "2")
+        plan = self.flow("plan", "--workers", "2", "--target-pages", "3")
         self.assertEqual(plan["boundaries"], [[3,4]])
         for p in range(1,7):
             self.write(p, f"内容 {p}")
@@ -96,7 +104,7 @@ class Planning(unittest.TestCase):
 
     def test_resume_and_gaps(self):
         self.start(8, "--pages", "1-3,5-8")
-        plan = self.flow("plan", "--workers", "99")
+        plan = self.flow("plan", "--workers", "99", "--target-pages", "1")
         self.assertEqual(plan["workers"], 7)
         self.assertNotIn([3,4], plan["boundaries"])
         self.assertIn("source-000004.png", plan["assignments"][3]["page_list"][0]["previous_image"])
@@ -114,7 +122,7 @@ class Planning(unittest.TestCase):
 
     def test_partial_boundary_and_changed_original(self):
         self.start(2, "--review-mode", "focused")
-        self.flow("plan", "--workers", "2")
+        self.flow("plan", "--workers", "2", "--target-pages", "1")
         self.write(1, "上页")
         self.flow("batch")
         self.assertIn("边界", self.flow("review", "--checked", "1", fails=True))

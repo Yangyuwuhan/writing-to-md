@@ -55,7 +55,7 @@ def check_repackaging(root: Path, scans: Path) -> None:
     sources, arrays = [], []
     for number, color in enumerate(("black", "red"), 1):
         project = ingest(root, scans, f"源笔记{number}")
-        run("flow.py", "plan", "--work", project, "--workers", "2")
+        run("flow.py", "plan", "--work", project, "--workers", "2", "--target-pages", "1")
         Image.new("RGB", (900, 1200), color).save(project / "work/pages/page-001.png")
         pages = [
             [f"正文 {number}[^a]。", {"image": [10, 20, 800, 900]}, {"image": [10, 20, 800, 900]},

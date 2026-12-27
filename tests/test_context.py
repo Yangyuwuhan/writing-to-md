@@ -30,11 +30,14 @@ class Context(unittest.TestCase):
         self.assertEqual([p["source_page"] for p in pages], [2, 3, 5])
         self.assertEqual(self.flow("context", "--pages", "1,3")["page_list"], [pages[0], pages[2]])
         for n, item in enumerate(pages, 1):
-            self.assertEqual(item["images"], [item["previous_image"], item["image"]])
+            images = [item["image"]] if n == 2 else [item["previous_image"], item["image"]]
+            self.assertEqual(item["images"], images)
             self.assertEqual(Path(item["output_file"]), self.work / "work/incoming" / f"page-{n:03d}.json")
             with Image.open(item["previous_image"]) as previous:
                 self.assertEqual(previous.getpixel((0, 0))[0], 30 * (item["source_page"] - 1))
         self.assertEqual(pages[1]["previous_image"], pages[0]["image"])
+        second, = self.flow("context", "--pages", "2")["page_list"]
+        self.assertEqual(second["images"], [pages[0]["image"], pages[1]["image"]])
 
         for item, block in zip(pages, [
             {"solution": "因此得到结论。", "continuation": True},
