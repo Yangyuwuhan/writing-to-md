@@ -47,12 +47,12 @@
 
 > 用 writing-to-md 把这份课堂笔记的第 2 至 6 页转成 Markdown，保留笔色和插图，重点核对跨页推导。看不清的地方标出来。
 
-打开 `final/note.md` 阅读正文，在 `final/review.md` 查看疑点。可以使用自己喜欢的 Markdown 阅读器。移动笔记时请带上同目录的 `figures/`。
+用喜欢的 Markdown 阅读器打开同名笔记，例如 `高数课堂笔记/高数课堂笔记.md`。移动或分享时带上整个笔记文件夹，插图都在 `figures/` 里。
 
 ## 简单架构
 
 - **Agent 读图** · 依据学习、日常或自定义规则逐页转录。长笔记可分给多个子代理，每组都能看到起始页的上一页。
 - **本地脚本排版** · Python 校验页稿、裁图并生成 Markdown。多代理协作时，可把交接处的两页并排核对。
-- **项目与成稿分开保存** · `work/` 用于续做和修订，`final/` 是可独立分享的交付包。
+- **项目与成稿分开保存** · 默认只交付正文和 `figures/`，可按需保留逐页 JSON。疑点见 `work/review.md`。
 
 [使用手册](references/operations.md) · [自定义规则](references/output-spec.md) · [常见问题](references/troubleshooting.md) · [测试样例](tests/notebooks/README.md) · [许可证](LICENSE)

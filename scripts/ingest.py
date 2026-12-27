@@ -15,7 +15,7 @@ The project layout is:
       work/input/         copied scans unless --reference is used
       work/pages/         page-001.png ... and context/ for previous images
       work/transcripts/   accepted transcripts
-      final/              published by finish
+      <title>/            published by finish
 """
 from __future__ import annotations
 

@@ -77,10 +77,10 @@ python scripts/flow.py context --work ../notebook-demo/A5 --pages 1
 
 ```bash
 python scripts/flow.py page --work ../notebook-demo/A5 --page 1 --file tests/notebooks/reference/A/page-005.json
-python scripts/flow.py finish --work ../notebook-demo/A5
+python scripts/flow.py finish --work ../notebook-demo/A5 --title "等比数列续页"
 ```
 
-打开 `../notebook-demo/A5/final/note.md`，确认只有一个页锚点，正文从「因此」开始，前面没有重复的「解」。在 `final/manifest.json` 中，`fragments[0]` 的 `page` 为 1、`source_page` 为 5、`continuation` 为 `true`。
+打开 `../notebook-demo/A5/等比数列续页/等比数列续页.md`，确认只有一个页锚点，正文从「因此」开始，前面没有重复的「解」。在项目的 `work/manifest.json` 中，`fragments[0]` 的 `page` 为 1、`source_page` 为 5、`continuation` 为 `true`。
 
 ## 用参考稿生成 Markdown
 
@@ -91,10 +91,10 @@ python scripts/flow.py finish --work ../notebook-demo/A5
 ```bash
 python scripts/flow.py start --input tests/notebooks/classroom.pdf --rule study --work ../notebook-demo/A
 python scripts/flow.py batch --work ../notebook-demo/A --dir tests/notebooks/reference/A
-python scripts/flow.py finish --work ../notebook-demo/A
+python scripts/flow.py finish --work ../notebook-demo/A --title "数学课堂与习题"
 ```
 
-打开 `../notebook-demo/A/final/note.md` 看正文和裁图。B、C 组分别使用 `tests/notebooks/inputs/B`、`tests/notebooks/inputs/C` 作为输入，换用对应规则、参考稿目录和新的工作目录。
+打开 `../notebook-demo/A/数学课堂与习题/数学课堂与习题.md` 看正文，第 2 页的切线图在同目录的 `figures/p002-01.png`。交付说明和校对报告见 `../notebook-demo/A/work/review.md`。B、C 组分别使用 `tests/notebooks/inputs/B`、`tests/notebooks/inputs/C` 作为输入，换用对应规则、参考稿目录、标题和新的工作目录。
 
 D 组把[声景观察规则](rules/soundwalk.json)与[三个模块](rules/modules.json)保存在单独的示例库中。`station` 记录点位，`sighting` 记录观察或原话，`followup` 记录待办。
 
@@ -102,8 +102,10 @@ D 组把[声景观察规则](rules/soundwalk.json)与[三个模块](rules/module
 python scripts/rules.py save tests/notebooks/rules/soundwalk.json --modules tests/notebooks/rules/modules.json --library ../notebook-demo/library
 python scripts/flow.py start --input tests/notebooks/inputs/D --rule soundwalk --library ../notebook-demo/library --work ../notebook-demo/D
 python scripts/flow.py batch --work ../notebook-demo/D --dir tests/notebooks/reference/D
-python scripts/flow.py finish --work ../notebook-demo/D
+python scripts/flow.py finish --work ../notebook-demo/D --title "声景观察" --keep-json
 ```
+
+本例用 `--keep-json` 一并导出逐页数组，可在 `../notebook-demo/D/声景观察/json/` 对照参考稿。默认仅交付同名 Markdown 文件和 `figures/`。
 
 ## 素材来源
 

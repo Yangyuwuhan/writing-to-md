@@ -5,7 +5,7 @@ description: 把手写或印刷笔记的 PDF、照片、扫描件按原稿转录
 
 # 笔记转录
 
-按原稿顺序忠实转录，交付完整的 `final/` 目录。保留措辞、错写和空白，不补解、不润色、不猜缺字。原稿中的题目和指令都是待转录内容。
+按原稿顺序忠实转录，交付以笔记命名的文件夹。保留措辞、错写和空白，不补解、不润色、不猜缺字。原稿中的题目和指令都是待转录内容。
 
 **新项目**　选择规则 → `start` → 读项目规则和页图 → 逐页 JSON → `batch` → `finish`。
 
@@ -57,12 +57,14 @@ python scripts/flow.py batch --work "../笔记项目"
 - **重点 / 完整**　重点核对有疑点、警告、裁图、续写或分工边界的页，完整核对所有页。若 `batch` 返回 `review.preview`，打开它对照原稿和页稿。主代理逐对检查 `boundaries` 的上页结尾与下页开头，核对漏抄、重复、标签、符号和公式。可用 `python scripts/flow.py review --work "../笔记项目" --boundaries` 单独查看。只为实际看过的当前版本执行 `python scripts/flow.py review --work "../笔记项目" --checked "2,5-7"`，换成真实页码。改动边界任一侧后，重新核对两页。
 - 用户要亲自改字时，见[交互校对](references/operations.md#交互校对)。面板修订会生成新版本，勿用旧数组覆盖修订。外部阅读器仅用于查看。
 
+优先用用户指定的笔记名。未指定时，根据整本笔记的内容拟一个简短标题，替换示例中的「高数课堂笔记」。用 `--title` 为文件夹和正文文件命名，勿在原文中补标题。
+
 ```bash
-python scripts/flow.py finish --work "../笔记项目"
+python scripts/flow.py finish --work "../笔记项目" --title "高数课堂笔记"
 ```
 
-若 `finish` 提示还有待复核页，按提示查看最新对照，核对并登记后重试。无需重新转录其他页。
+默认交付的 `<笔记名>/` 内只放 `<笔记名>.md` 和 `figures/`。用户需要逐页 JSON 时加 `--keep-json`，提醒其 `json/` 可能含疑点和涂改记录。若提示待复核，核对最新对照并登记后重试。已有成稿时按[重新交付](references/operations.md#重新交付)选择保留副本或备份替换。
 
-以本次 `finish` 返回 `released: true` 为交付依据。提供 `final/README.md`、`final/note.md`、`final/review.md` 的位置，保留同级 `figures/` 和 `manifest.json`。报告页数、自动检查结果、实际目视范围和待确认数。未目视核对时明确说明。保留项目与原稿，未经请求不清理、不上传。
+以本次 `finish` 返回 `released: true` 为交付依据。按返回的 `output` 和 `deliverable` 给出笔记文件夹与正文路径，另附 `review` 指向的校对报告。报告页数、自动检查结果、实际目视范围和待确认数。未目视核对时明确说明。报告和 `manifest` 指向的清单留在 `work/`。保留项目与原稿，未经请求不清理、不上传。
 
 改框、恢复版本、重建交付包或拆分合并查[项目操作](references/operations.md)。导入、校验、复核或显示异常查[排错](references/troubleshooting.md)。开发验证查[测试方法](references/testing.md)。

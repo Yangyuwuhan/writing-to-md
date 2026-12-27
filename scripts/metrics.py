@@ -4,6 +4,7 @@ from uuid import uuid4
 import sys
 
 import hwlib
+from bundle import release_paths
 import project
 from revisions import Journal, now
 
@@ -32,10 +33,12 @@ def summarize(work):
     result = dict(debug=debug, accepted_pages=len(report["completed"]), revisions=revisions,
                   json_bytes=sum(f.stat().st_size for f in (work / hwlib.DIRS["transcripts"]).glob("*.doc.json")),
                   doubts=len(questions), project_elapsed_seconds=round(elapsed.total_seconds(), 3))
-    note = work / "final/note.md"
-    if note.is_file():
-        result.update(markdown_bytes=note.stat().st_size,
-                      final_bytes=sum(f.stat().st_size for f in note.parent.rglob("*") if f.is_file()))
+    manifest = work / "work/manifest.json"
+    if manifest.is_file():
+        folder, note = release_paths(work, project.read(manifest))
+        if note.is_file():
+            result.update(markdown_bytes=note.stat().st_size,
+                          final_bytes=sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()))
     if debug:
         events = [project.read(f) for f in (root / "events").glob("*.json")]
         result.update(attempted_pages=attempts, first_accepted=first, rejected_submissions=rejected,

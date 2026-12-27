@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from smoke_support import SKILL, check, run
+from smoke_support import SKILL, check, check_delivery, run
 
 
 def main():
@@ -19,6 +19,7 @@ def main():
     run("rules.py", "save", data / "rules/soundwalk.json",
         "--modules", data / "rules/modules.json", "--library", library)
 
+    notes = {}
     for group, rule, pages, images, doubts in (
         ("A", "study", 6, 2, 0), ("B", "study", 8, 4, 2),
         ("C", "daily", 6, 0, 5), ("D", "soundwalk", 4, 1, 2),
@@ -33,11 +34,12 @@ def main():
         result = json.loads(run("flow.py", "finish", "--work", work).stdout)
         actual = (result["pages"], result["images"], result["open_questions"])
         check(result["released"] and actual == (pages, images, doubts), f"{group}: {result}")
+        notes[group] = check_delivery(work, result)
         stats = json.loads(run("flow.py", "metrics", "--work", work).stdout)
         check(stats["accepted_pages"] == pages and not stats["revisions"], f"{group}: {stats}")
         print(f"{group}: {pages} pages, {images} crops, {doubts} doubts, "
               f"{len(result['warnings'])} warnings -> {result['deliverable']}", flush=True)
-    check((root / "A/final/note.md").read_bytes() == (root / "PDF/final/note.md").read_bytes(),
+    check(notes["A"].read_bytes() == notes["PDF"].read_bytes(),
           "Classroom PDF and A images produced different Markdown")
     print("ok: 24 images and the matching 6-page PDF")
 

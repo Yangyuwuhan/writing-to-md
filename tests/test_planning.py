@@ -6,7 +6,7 @@ import unittest
 
 from PIL import Image
 
-from smoke_support import run
+from smoke_support import check_delivery, run
 
 
 class Planning(unittest.TestCase):
@@ -59,12 +59,13 @@ class Planning(unittest.TestCase):
         self.assertTrue(result["released"])
         self.assertEqual(result["visual_review"]["required"], [])
         self.assertEqual(result["boundaries"], plan["boundaries"])
-        self.assertEqual(Path(result["deliverable"]).read_text("utf8").count("<!-- page:"), 100)
-        self.assertEqual(set(p.name for p in self.work.iterdir()), {"work", "final"})
+        note = check_delivery(self.work, result)
+        self.assertEqual(note.read_text("utf8").count("<!-- page:"), 100)
+        self.assertEqual(set(p.name for p in self.work.iterdir()), {"work", note.parent.name})
         self.assertEqual(set(p.name for p in self.state.iterdir()),
-                         {"project.json", "rule", "pages", "incoming", "transcripts"})
+                         {"project.json", "rule", "pages", "incoming", "transcripts", "manifest.json", "review.md"})
         self.assertFalse(list((self.state / "incoming").iterdir()))
-        self.assertEqual(sum(f.is_file() for f in self.work.rglob("*")), 207)
+        self.assertEqual(sum(f.is_file() for f in self.work.rglob("*")), 206)
         self.assertEqual(len(self.flow("review", "--boundaries")["pages"]), 8)
 
     def test_boundary_even_without_continuation(self):

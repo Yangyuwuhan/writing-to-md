@@ -6,7 +6,7 @@ import unittest
 
 from PIL import Image
 
-from smoke_support import run
+from smoke_support import check_delivery, run
 
 
 class Context(unittest.TestCase):
@@ -47,18 +47,19 @@ class Context(unittest.TestCase):
         self.assertEqual(status["continuations"], [1, 2])
         self.assertEqual(status["visual_review"]["pending"], [1, 2])
         self.flow("review", "--checked", "1-2")
-        self.assertTrue(self.flow("finish")["released"])
-        final = self.work / "final"
-        text = (final / "note.md").read_text(encoding="utf8")
+        result = self.flow("finish")
+        self.assertTrue(result["released"])
+        note = check_delivery(self.work, result)
+        text = note.read_text(encoding="utf8")
         self.assertNotIn("**解**", text)
         self.assertIn("**续**", text)
         self.assertEqual(text.count("<!-- page:"), 3)
-        manifest = json.loads((final / "manifest.json").read_bytes())
+        manifest = json.loads(Path(result["manifest"]).read_bytes())
         self.assertEqual([(f["source_index"], f["continuation"]) for f in manifest["fragments"]],
                          [(2, True), (3, True), (5, False)])
-        split = run("package.py", "split", final, "--part", "3,1", "选页", "--into", self.root / "库")
+        split = run("package.py", "split", note.parent, "--part", "3,1", "选页", "--into", self.root / "库")
         part = Path(json.loads(split.stdout)["outputs"][0])
-        fragments = json.loads((part / "manifest.json").read_bytes())["fragments"]
+        fragments = json.loads((part.parent / "work" / part.name / "manifest.json").read_bytes())["fragments"]
         self.assertEqual([f["origin"]["file_page"] for f in fragments], [5, 2])
 
     def test_first_source_page_cannot_continue(self):

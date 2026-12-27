@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 import assemble
-from bundle import figure_file, sha256_file, visible_markdown
+from bundle import release_paths, sha256_file, verify_export, visible_markdown
 import hwlib
 import mdcheck
 import project
@@ -13,27 +13,26 @@ import project
 
 GENERATED = re.compile(
     r"checks/(?:mdcheck\.json|visual-review\.html|visual/page-\d+\.json|crops/page-\d+(?:-from-\d+)?\.png)"
-    r"|draft/(?:note\.md|manifest\.json|review-pages\.md|figures/page-\d+-crop-[0-9a-f]+\.png)"
+    r"|draft/(?:note\.md|manifest\.json|review-pages\.md|figures/p\d{3,}-\d{2,}\.png)"
 )
 
 
 def verify_delivery(work):
-    final = work / "final"
-    for name in ("note.md", "review.md", "manifest.json", "README.md"):
-        path = final / name
+    state = work / "work"
+    for name in ("review.md", "manifest.json"):
+        path = state / name
         if path.resolve() != path or not path.is_file():
             raise ValueError(f"缺少交付文件或使用了链接 {path}")
-    manifest = project.read(final / "manifest.json")
+    manifest = project.read(state / "manifest.json")
     if manifest["released"] is not True:
         raise ValueError("交付包未通过校验")
-    if sha256_file(final / "note.md") != manifest["md_sha256"]:
-        raise ValueError("final note.md does not match md_sha256")
-    if not mdcheck.check(final / "note.md", manifest["pages"])["ok"]:
+    verify_export(work, manifest)
+    _, note = release_paths(work, manifest)
+    if not mdcheck.check(note, manifest["pages"])["ok"]:
         raise ValueError("交付正文或图片引用无效")
-    text = visible_markdown(hwlib.read_text(final / "note.md"))
+    text = visible_markdown(hwlib.read_text(note))
     links = {m[1].strip() for m in hwlib.IMAGE_RE.finditer(text)}
-    figures = {link.removeprefix("figures/"): sha256_file(figure_file(final, link)) for link in links}
-    if figures != manifest["figures"]:
+    if links != {f"figures/{name}" for name in manifest["figures"]}:
         raise ValueError("交付裁图与清单不符")
     if manifest["source_digest"] != assemble.source_digest(work) or project.pending_inputs(work):
         raise ValueError("存在未交付的更改，请先核对并重新交付")

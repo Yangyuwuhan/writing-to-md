@@ -10,7 +10,7 @@ import sys
 import unittest
 
 from PIL import Image, ImageDraw
-from smoke_support import SKILL, run
+from smoke_support import SKILL, check_delivery, run
 
 sys.path.insert(0, str(SKILL / "scripts"))
 import flow
@@ -63,43 +63,63 @@ class Workflow(unittest.TestCase):
         self.assertEqual(quick["visual_review"], dict(mode="quick", required=[], checked=[], pending=[],
                                                        unreviewed=[1,2,3,4]))
         self.assertEqual(quick["open_questions"], 2)
-        output = self.work / "final"
-        note = (output/"note.md").read_text(encoding="utf8")
+        path = check_delivery(self.work, quick)
+        self.assertEqual(path, self.work / "课堂笔记/课堂笔记.md")
+        note = path.read_text(encoding="utf8")
         self.assertNotIn("原写", note)
-        review = (output/"review.md").read_text(encoding="utf8")
+        review = Path(quick["review"]).read_text(encoding="utf8")
         self.assertIn("blocks[0].solution[0]", review)
         self.assertIn("最下一行看不清", review)
         self.assertIn("原写 2。末尾字不清。", review)
         self.assertIn("未登记目视复核", review)
-        self.assertEqual(len(list((output/"figures").glob("*.png"))),2)
+        self.assertEqual(quick["images"], 2)
+        self.assertLess(note.index("figures/p003-01.png"), note.index("figures/p003-02.png"))
+        manifest = Path(quick["manifest"])
+        original = {p.relative_to(self.work): p.read_bytes() for p in (path, manifest, Path(quick["review"]))}
         self.assertIn("待目视复核", self.cmd("finish","--force","--review-mode","full",error=True))
-        self.assertEqual(project.read(output/"manifest.json")["review_mode"], "quick")
+        self.assertEqual(project.read(manifest)["review_mode"], "quick")
         self.cmd("review","--checked","1-4")
-        self.assertEqual(self.cmd("finish","--force","--review-mode","full")["visual_review"]["checked"], [1,2,3,4])
-        self.assertEqual(len(list((self.work / "work/backups").glob("final-*"))), 1)
-        self.assertEqual(project.read(output/"manifest.json")["title"], "课堂笔记")
-        self.assertTrue((output/"README.md").read_text(encoding="utf8").startswith("# 课堂笔记\n"))
+        full = self.cmd("finish", "--force", "--review-mode", "full")
+        self.assertEqual(full["visual_review"]["checked"], [1,2,3,4])
+        self.assertEqual(check_delivery(self.work, full), path)
+        backup, = (self.work / "work/backups").glob("final-*")
+        for relative, data in original.items():
+            self.assertEqual((backup / relative).read_bytes(), data)
+        self.assertEqual(project.read(manifest)["title"], "课堂笔记")
+        self.assertTrue(Path(full["review"]).read_text(encoding="utf8").startswith("# 课堂笔记\n"))
 
     def test_hidden_crops_block_release(self):
         self.cmd("start", "--input", self.scans / "1.png")
         crop = {"image": [100, 100, 500, 450]}
+
+        def assert_blocked(message):
+            self.assertIn(message, self.cmd("finish", error=True))
+            self.assertEqual(list(self.work.iterdir()), [self.work / "work"])
+            self.assertFalse((self.work / "work/manifest.json").exists())
+            self.assertFalse((self.work / "work/review.md").exists())
+
         self.save(1, ["```python\nprint(1)", crop])
         self.cmd("batch", "--figures", "1=1")
-        self.assertIn("unclosed-fence", self.cmd("finish", error=True))
-        self.assertFalse((self.work / "final").exists())
+        assert_blocked("unclosed-fence")
         # Even a syntactically complete fence can hide one occurrence of a reused image.
         self.save(1, ["~~~", crop, "~~~~", crop])
         self.cmd("batch", "--force")
-        self.assertIn("正文图片引用与源稿不符", self.cmd("finish", error=True))
-        self.assertFalse((self.work / "final").exists())
+        assert_blocked("正文图片引用与源稿不符")
         # Only the longer plain fence closes this example.
         self.save(1, ["~~~python\n~~~text\nprint(1)\n~~~~", crop, crop])
         self.cmd("batch", "--force")
-        self.assertEqual(self.cmd("finish")["images"], 1)
+        result = self.cmd("finish")
+        self.assertEqual(result["images"], 1)
+        note = check_delivery(self.work, result)
+        self.assertEqual(note.read_text(encoding="utf8").count("figures/p001-01.png"), 2)
 
     def test_release_checks_manifest_and_copied_bytes(self):
         self.basic()
-        self.cmd("finish")
+        result = self.cmd("finish")
+        note = check_delivery(self.work, result)
+        figures = note.parent / "figures"
+        original_figures = {p.name: p.read_bytes() for p in figures.iterdir()}
+        self.assertEqual(set(original_figures), {"p003-01.png", "p003-02.png"})
         self.assertFalse((self.work / "work/.cache").exists())
         run("assemble.py", "--work", self.work)
         manifest = self.work / "work/.cache/draft/manifest.json"
@@ -126,7 +146,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("裁图复制校验失败", stderr.getvalue())
         self.assertFalse(list((self.work/"work").glob(".build-*")))
         self.assertFalse(list((self.work / "work/backups").glob("final-*")))
-        self.assertEqual(len(list((self.work / "final/figures").glob("*.png"))), 2)
+        self.assertEqual({p.name: p.read_bytes() for p in figures.iterdir()}, original_figures)
 
     def test_focused_reframe_invalidation_and_restore(self):
         response = self.basic("--review-mode","focused","--debug")
@@ -145,7 +165,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual(doc["blocks"][0]["table"],[100,110,500,450])
         self.assertEqual(self.cmd("status")["visual_review"]["pending"],[3])
         self.cmd("review","--checked","3")
-        self.assertTrue(self.cmd("finish","--force")["released"])
+        result = self.cmd("finish", "--force", "--keep-json")
+        self.assertTrue(result["released"])
+        check_delivery(self.work, result, keep_json=True)
         stats = project.read(self.work/"work/metrics/summary.json")
         self.assertEqual((stats["revisions"],stats["reframes"],stats["doubts"]),(2,1,2))
         self.assertGreater(stats["markdown_bytes"],0)
@@ -196,9 +218,9 @@ class Workflow(unittest.TestCase):
         for n in range(1,5):
             self.save(n,[{"date":"三月"}, "【【red:保留原文】】"])
         self.cmd("batch")
-        self.cmd("finish")
+        note = check_delivery(self.work, self.cmd("finish"))
         self.assertEqual(self.cmd("metrics")["first_success_rate"],0.0)
-        self.assertNotIn("【【", (self.work/"final/note.md").read_text(encoding="utf8"))
+        self.assertNotIn("【【", note.read_text(encoding="utf8"))
         (self.work/"work/transcripts/page-001.md").write_text("正文", encoding="utf8")
         self.assertFalse(self.cmd("status")["ready"])
 

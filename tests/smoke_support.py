@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,38 @@ def run(script: str, *args: str | Path, expect: int = 0) -> subprocess.Completed
 def check(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
+
+
+def check_delivery(project: Path, result: dict, *, keep_json=False) -> Path:
+    """Verify the portable output using the public CLI response."""
+    project = project.resolve()
+    state = project / "work"
+    folder = Path(result["output"])
+    note = Path(result["deliverable"])
+    check(folder.parent == project and folder != state, f"unexpected output directory {folder}")
+    check(note == folder / f"{folder.name}.md" and note.is_file(), f"incorrect note name {note}")
+    names = {note.name, "figures"}
+    if keep_json:
+        names.add("json")
+    check({p.name for p in folder.iterdir()} == names, f"unexpected files in {folder}")
+    figures = list((folder / "figures").iterdir())
+    check(len(figures) == result["images"], f"wrong figure count in {folder}")
+    check(all(p.is_file() and re.fullmatch(r"p\d{3,}-\d{2,}\.png", p.name) for p in figures),
+          f"invalid figure filenames in {folder}")
+    check(Path(result["manifest"]) == state / "manifest.json", "manifest outside work/")
+    check(Path(result["review"]) == Path(result["entry"]) == state / "review.md", "wrong review path")
+    check((state / "review.md").is_file(), "missing review")
+    manifest = json.loads((state / "manifest.json").read_bytes())
+    check(manifest["output_name"] == folder.name and manifest["source_note"] == note.name,
+          "manifest and exported paths disagree")
+    if keep_json:
+        files = {f"page-{n:03d}.json" for n in range(1, result["pages"] + 1)}
+        check({p.name for p in (folder / "json").iterdir()} == files, "expected one JSON file per page")
+        for name in files:
+            doc = state / "transcripts" / name.replace(".json", ".doc.json")
+            page = json.loads((folder / "json" / name).read_bytes())
+            check(page == json.loads(doc.read_bytes())["blocks"], f"stale or wrapped JSON: {name}")
+    return note
 
 
 def make_scans(root: Path) -> Path:

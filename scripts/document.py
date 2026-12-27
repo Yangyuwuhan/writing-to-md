@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 import annotations as arrows
-from bundle import math_spans, visible_markdown
+from bundle import figure_name, math_spans, visible_markdown
 import table_sources as ts
 import styles
 
@@ -89,6 +89,8 @@ def validate_saved(obj, page, name):
     if isinstance(obj, dict) and "revision" in obj:
         from revisions import encoded
         keys.update(("revision", "at", "event", "sha256"))
+        if "source_sha256" in obj:
+            keys.add("source_sha256")
         if obj.get("event") == "restore":
             keys.add("restored_from")
         require(type(obj["revision"]) is int and obj["revision"] > 0, name, "修订号无效")
@@ -114,6 +116,7 @@ class Page:
         self.questions = []
         self.counts = Counter()
         self.boxes = {}
+        self.crop_names = {}
         self.crop_refs = {}
         self.figure_boxes = set()
         self.notes = arrows.Notes(page, blocks)
@@ -220,8 +223,7 @@ class Page:
 
     def image(self, box, path):
         check_box(box, path, "裁图")
-        digest = hashlib.sha256(str(box).encode()).hexdigest()[:12]
-        name = f"page-{self.page:03d}-crop-{digest}.png"
+        name = self.crop_names.setdefault(tuple(box), figure_name(self.page, len(self.boxes)+1))
         self.boxes[name] = box
         self.crop_refs.setdefault(name, []).append(box)
         return f"![图 p{self.page}-{self.counts['image']}](figures/{name})"

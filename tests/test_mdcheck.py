@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sys
 
-from smoke_support import SKILL, assemble_and_check, check, fixture, ingest, run, write_fragment
+from smoke_support import SKILL, assemble_and_check, check, check_delivery, fixture, ingest, run, write_fragment
 
 sys.path.insert(0, str(SKILL / "scripts"))
 from bundle import math_spans, visible_markdown
@@ -80,9 +80,9 @@ def check_pipe_release() -> None:
         page = work / "work/incoming/page-001.json"
         page.write_text(json.dumps([{"table":source}]), encoding="utf-8")
         run("flow.py", "batch", "--work", work, "--tables", "1=1")
-        result = run("flow.py", "finish", "--work", work)
-        check(json.loads(result.stdout)["released"], "pipe table failed to release")
-        note = (work / "final/note.md").read_text(encoding="utf-8")
+        result = json.loads(run("flow.py", "finish", "--work", work).stdout)
+        check(result["released"], "pipe table failed to release")
+        note = check_delivery(work, result).read_text(encoding="utf-8")
         check(r"$\vert x\vert$|a\|b" in note and r"`a\|b`|$P(A\vert B)$" in note,
               "pipe table bars were lost or still split cells")
 
@@ -113,8 +113,8 @@ def check_html_tables() -> None:
         write_fragment(tables, 1, {"table":table.replace('<span style="color:#C00000">范围</span>', "【【red:范围】】")})
         write_fragment(tables, 2, {"table":"<table><tr><td>无表头</td></tr></table>"})
         assemble_and_check(tables)
-        run("finalize.py", "--work", str(tables))
-        check(table in (tables / "final" / "note.md").read_text(encoding="utf-8"), "HTML table changed on release")
+        result = json.loads(run("finalize.py", "--work", tables).stdout)
+        check(table in check_delivery(tables, result).read_text(encoding="utf-8"), "HTML table changed on release")
 
         invalid_tables = {
             "overlap": '<table><tr><td>A</td><td rowspan="2">B</td></tr><tr><td colspan="2">C</td></tr></table>',

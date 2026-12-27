@@ -9,11 +9,14 @@ import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
 import assemble
-from bundle import entry_text, figure_file, sha256_file, visible_markdown
+from bundle import (export_name, figure_file, inline_text, numbered_name, release_paths, sha256_file,
+                    verify_export, visible_markdown)
+from revisions import Journal, source_array
 import hwlib
 import mdcheck
 import project
@@ -34,15 +37,25 @@ def check_figures(note: Path, pages: dict, hashes: dict) -> None:
             raise ValueError(f"交付包裁图复制校验失败：{name}")
 
 
-def review_text(report: dict, manifest: dict, image_count: int, line_count: int) -> str:
+def review_text(report: dict, manifest: dict, image_count: int, line_count: int, *, note_link=None) -> str:
     questions = project.questions_text(manifest["questions"]).split("\n", 1)[1].strip()
+    if note_link is None:
+        note_link = quote(f"../{manifest['output_name']}/{manifest['source_note']}")
+    sources = dict.fromkeys(f["file"] for f in manifest.get("original_inputs", []) if "file" in f)
     lines = [
-        "# 交付说明",
+        "# " + inline_text(manifest["title"]),
         "",
+        f"[打开正文]({note_link})",
+        "",
+        "## 转录概况",
+        "",
+        "- 原稿来源为 " + ("、".join(inline_text(s) for s in sources) or "未记录"),
         f"- 生成时间：{datetime.now().astimezone().isoformat(timespec='seconds')}",
-        f"- 正文：`note.md`（{manifest['pages']} 页，{line_count} 行）",
-        f"- 图片：`figures/`（{image_count} 个文件）" if image_count else "- 图片：无",
+        f"- 正文共 {manifest['pages']} 页，{line_count} 行。插图 {image_count} 张。",
+        f"- 已保留 {len(manifest['json_files'])} 份逐页 JSON。" if manifest.get("json_files") else "- 未导出页稿 JSON。",
     ]
+    if manifest.get("rule"):
+        lines.append(f"- 本次使用 `{manifest['rule']}` 规则。")
     if report["ok"]:
         lines.append("- 自动检查：通过")
     else:
@@ -69,36 +82,121 @@ def review_text(report: dict, manifest: dict, image_count: int, line_count: int)
     return "\n".join(lines) + "\n"
 
 
-def publish(staged: Path, final: Path, force: bool) -> None:
-    if not final.exists():
-        staged.rename(final)
-        return
-    if not force or not final.is_dir() or final.resolve() != final:
-        raise ValueError("已有交付包。确认重建并备份后加 --force")
-    backups = final.parent / "work/backups"
-    if backups.resolve() != backups:
-        raise ValueError("备份目录不可使用链接")
-    backups.mkdir(parents=True, exist_ok=True)
-    backup = backups / datetime.now().strftime("final-%Y%m%d-%H%M%S-%f")
-    final.rename(backup)
+def export_options(parser):
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--force", action="store_true", help="back up and replace the previous export")
+    action.add_argument("--new-copy", action="store_true", help="keep the old folder and export to a free name")
+    parser.add_argument("--overwrite-edits", action="store_true", help="with --force, back up external edits before replacing")
+    parser.add_argument("--keep-json", action="store_true", help="also export the accepted page arrays to json/")
+
+
+def export_folder(work, title, replace):
+    """Reserve work/ and never overwrite an unrelated note, even with --force."""
+    candidate = work / title
+    number = 2
+    while candidate != replace and (candidate.exists() or candidate.is_symlink()):
+        candidate = work / numbered_name(title, number)
+        number += 1
+    return candidate
+
+
+def write_arrays(work, pages, folder):
+    folder.mkdir()
+    hashes = {}
+    for page, (doc, _) in pages.items():
+        path = folder / f"page-{page:03d}.json"
+        path.write_bytes(source_array(Journal(work, page).path.read_bytes(), doc))
+        hashes[path.name] = sha256_file(path)
+    return hashes
+
+
+def publish(work, staged, final, previous, *, new_copy, overwrite_edits):
+    """Commit the portable folder, review and manifest together, rolling back failed renames."""
+    state = work / "work"
+    old = release_paths(work, previous)[0] if previous else None
+    if previous and not new_copy:
+        if old.is_symlink() or (old.exists() and not old.is_dir()):
+            raise ValueError("上次交付路径不再是普通目录")
+        if not overwrite_edits:
+            try:
+                verify_export(work, previous)
+            except (ValueError, OSError) as exc:
+                raise ValueError(f"上次交付有外部修改或文件缺失。可用 --new-copy 另存，"
+                                 f"或确认后用 --force --overwrite-edits 备份并覆盖。{exc}") from exc
+    backup = None
+    moves = []
+    if previous:
+        backups = state / "backups"
+        if backups.resolve() != backups:
+            raise ValueError("备份目录不可使用链接")
+        backup = backups / datetime.now().strftime("final-%Y%m%d-%H%M%S-%f")
+        if not new_copy and old.exists():
+            moves.append((old, backup / old.name))
+        report = state / "review.md"
+        if report.is_file() and new_copy:
+            # Only the report moves on "save a copy". Its target stays put.
+            adjusted = staged.parent / "prior-review.md"
+            link = "[打开正文](".encode()
+            old_link = quote(f"../{old.name}/{previous['source_note']}").encode()
+            adjusted.write_bytes(report.read_bytes().replace(link + old_link, link + b"../../../" + old_link, 1))
+            moves.extend([(report, staged.parent / "original.md"), (adjusted, backup / "work/review.md")])
+        elif report.is_file():
+            moves.append((report, backup / "work/review.md"))
+        moves.append((state / "manifest.json", backup / "work/manifest.json"))
+        (backup / "work").mkdir(parents=True)
+    moves.append((staged, final))
+    moves.extend((staged.parent / name, state / name) for name in ("review.md", "manifest.json"))
+    done = []
     try:
-        staged.rename(final)
+        for source, target in moves:
+            if target.exists() or target.is_symlink():
+                raise ValueError(f"目标路径已被占用 {target}")
+            source.rename(target)
+            done.append((source, target))
     except BaseException:
-        backup.rename(final)
+        for source, target in reversed(done):
+            target.rename(source)
+        if backup:
+            (backup / "work").rmdir()
+            backup.rmdir()
         raise
+    return str(backup) if backup else None
 
 
-def finish(work, title=None, requested=None, force=False, *, cached=None, allow_errors=False):
+def finish(work, title=None, requested=None, force=False, *, cached=None, allow_errors=False,
+           keep_json=False, new_copy=False, overwrite_edits=False):
     work = work.resolve()
     hwlib.require_project(work)
-    final = work / "final"
-    if final.exists() and not force:
-        raise ValueError("已有交付包。确认重建并备份后加 --force")
-    with TemporaryDirectory(prefix=".build-", dir=work / "work") as temp:
+    state = work / "work"
+    metadata = state / "manifest.json"
+    review_file = state / "review.md"
+    if any(p.resolve() != p or p.is_symlink() for p in (state, metadata, review_file)):
+        raise ValueError("项目管理文件不可使用链接")
+    if overwrite_edits and not force:
+        raise ValueError("--overwrite-edits 需要同时指定 --force")
+    if force and new_copy:
+        raise ValueError("--force 和 --new-copy 只能选择一个")
+    previous = project.read(metadata) if metadata.exists() else None
+    old = None
+    if previous is not None:
+        old, _ = release_paths(work, previous)
+        if not force and not new_copy:
+            raise ValueError("已有交付包。用 --new-copy 另存或确认后用 --force 重建并备份")
+    elif review_file.exists() or metadata.exists():
+        raise ValueError("现有管理文件不完整，请先检查 work/manifest.json 和 work/review.md")
+    with TemporaryDirectory(prefix=".build-", dir=state) as temp:
         staged = Path(temp) / "bundle"
         (staged / "figures").mkdir(parents=True)
         manifest, pages = assemble.render(work, staged, title, requested, cached=cached)
-        note = staged / "note.md"
+        base = manifest["title"]
+        if previous and not title:
+            base = export_name(previous.get("base_name", base))
+        final = export_folder(work, base if new_copy else manifest["title"], old if force else None)
+        name = final.name
+        manifest.update(title=name, base_name=base, output_name=name, source_note=name+".md")
+        note = staged / manifest["source_note"]
+        if note.name != "note.md":
+            (staged / "note.md").rename(note)
         if sha256_file(note) != manifest["md_sha256"]:
             raise ValueError("草稿与规范页不一致，请重新运行 flow.py finish")
         report = mdcheck.check(note, len(pages))
@@ -119,15 +217,19 @@ def finish(work, title=None, requested=None, force=False, *, cached=None, allow_
         count = len(manifest["figures"])
         manifest.update(released=report["ok"], released_at=datetime.now().astimezone().isoformat(timespec="seconds"),
                         deliverable="markdown")
-        hwlib.write_json(staged / "manifest.json", manifest)
+        manifest["json_files"] = write_arrays(work, pages, staged / "json") if keep_json else {}
         review = review_text(report, manifest, count, len(hwlib.read_text(note).splitlines()))
-        hwlib.write_text(staged / "review.md", review)
-        hwlib.write_text(staged / "README.md", entry_text(manifest, count))
+        hwlib.write_text(Path(temp) / "review.md", review)
+        hwlib.write_json(Path(temp) / "manifest.json", manifest)
         assemble.check_current(work, manifest)
-        publish(staged, final, force)
+        if (project.read(metadata) if metadata.exists() else None) != previous:
+            raise ValueError("构建期间已有其他交付，请重新核对")
+        backup = publish(work, staged, final, previous, new_copy=new_copy, overwrite_edits=overwrite_edits)
 
     return dict(output=str(final), released=report["ok"], pages=len(pages), images=count,
-                deliverable=str(final / "note.md"), entry=str(final / "README.md"), warnings=manifest["warnings"],
+                deliverable=str(final / note.name), entry=str(review_file), review=str(review_file),
+                manifest=str(metadata), json_dir=str(final / "json") if keep_json else None,
+                backup=backup, warnings=manifest["warnings"],
                 open_questions=manifest["open_questions"], review_mode=visual["mode"], visual_review=visual,
                 boundaries=manifest["boundaries"])
 
@@ -135,7 +237,7 @@ def finish(work, title=None, requested=None, force=False, *, cached=None, allow_
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--force", action="store_true", help="replace an existing final/ (old one is backed up)")
+    export_options(ap)
     ap.add_argument("--allow-errors", action="store_true", help="write a deliverable with released=false")
     args = ap.parse_args()
     work = hwlib.workdir(args.work, required=True)
@@ -145,7 +247,8 @@ def main() -> None:
             raise ValueError("缺少草稿，请先运行 assemble.py")
         cached = project.read(draft / "manifest.json")
         result = finish(work, cached["title"], cached["review_mode"], args.force,
-                        cached=cached, allow_errors=args.allow_errors)
+                        cached=cached, allow_errors=args.allow_errors, keep_json=args.keep_json,
+                        new_copy=args.new_copy, overwrite_edits=args.overwrite_edits)
         print(json.dumps(result, ensure_ascii=False))
     except (KeyError, TypeError, ValueError, OSError, AttributeError) as exc:
         hwlib.fail(f"草稿校验失败 {exc}")

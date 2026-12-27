@@ -28,6 +28,7 @@ python tests/smoke.py
 | `python tests/test_planning.py` | 100 页分 5 组、跳选与续做、分工边界复核及失效、引用原件和缓存清理 |
 | `python tests/test_flow.py` | 快速交付不留草稿、审核升级、改框与恢复、调试记录 |
 | `python tests/test_journal.py` | 交稿时发生改动、文件被占用、损坏稿件恢复、修订失败回滚 |
+| `python tests/test_export.py` | 同名目录与正文、空图片目录、逐页 JSON 原样导出、外部修改保护和发布回滚 |
 | `python tests/test_pipeline.py` | 交付检查、发布失败回滚、发布前收到新稿 |
 
 工作室与逐页校对的浏览器交互测试分别运行 `node tests/browser.cjs` 和 `node tests/review_browser.cjs`。两者需要 Node.js 能解析 `playwright`，并有可用的 Chromium。用已安装的 Edge 时将 `BROWSER_CHANNEL` 设为 `msedge`，`PYTHON` 可指定虚拟环境解释器。测试会模拟系统阅读器的启动。日常转录和打开工作室都不依赖这套测试工具。
@@ -40,15 +41,15 @@ python tests/smoke.py
 python tests/replay_notebooks.py --work ../notebook-replay
 ```
 
-脚本在独立规则库中导入声景规则，依次处理 A、B、C、D 组和课堂 PDF。用 `batch --dir` 提交参考稿，检查接收页数、零修订、交付状态、页数、裁图和疑点数，再逐字节比较 PDF 与 A 组的正文。复跑时换用新的输出目录。
+脚本在独立规则库中导入声景规则，依次处理 A、B、C、D 组和课堂 PDF。用 `batch --dir` 提交参考稿，检查接收页数、零修订、交付状态、页数、裁图和疑点数，再逐字节比较 PDF 与 A 组的正文。每组的正文路径由脚本打印，报告和清单在该组的 `work/` 中。复跑时换用新的输出目录。
 
-| 输出目录 | 页数 | 裁图 | 待确认 |
+| 项目目录 | 页数 | 裁图 | 待确认 |
 | --- | ---: | ---: | ---: |
-| `A/final/` | 6 | 2 | 0 |
-| `B/final/` | 8 | 4 | 2 |
-| `C/final/` | 6 | 0 | 5 |
-| `D/final/` | 4 | 1 | 2 |
-| `PDF/final/` | 6 | 2 | 0 |
+| `A/` | 6 | 2 | 0 |
+| `B/` | 8 | 4 | 2 |
+| `C/` | 6 | 0 | 5 |
+| `D/` | 4 | 1 | 2 |
+| `PDF/` | 6 | 2 | 0 |
 
 B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 页。回放使用已有 JSON，只检验本地处理流程。要评估模型辨读能力，先隔离参考稿和成稿，再按下节操作。
 
@@ -68,7 +69,7 @@ B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 �
 | 涂改和缺字 | 改后的文字进入正文，原读法进入报告。核对句读、同块多个疑点、整行看不清与真正空白页 |
 | 审核与修订 | 重点模式覆盖疑点、警告、裁图和续写页。完整模式含空白页。检查疑点放大区域、修订后的新版本、旧登记失效和重新交付 |
 
-检查 `final/note.md`、`final/review.md` 和实际裁图。用 `final/manifest.json` 核对 `released`、`questions`、`boundaries` 以及 `visual_review` 中的 `required`、`checked` 与 `pending`。验证真实读图还要看宿主的操作记录。
+检查 `finish` 返回的 `output` 目录，默认仅有同名正文和 `figures/`，C 组的图片目录应为空。打开 `work/review.md`，确认相对链接指向 `deliverable`，核对正文和实际裁图。用 `work/manifest.json` 核对 `released`、`questions`、`boundaries` 以及 `visual_review` 中的 `required`、`checked` 与 `pending`。验证真实读图还要看宿主的操作记录。
 
 ## 如何做新旧版本对照
 
@@ -92,7 +93,7 @@ python scripts/flow.py metrics --work "../笔记项目"
 | 所有项目 | `accepted_pages`、`revisions` | 当前通过页级检查的页数、各页首版之后的版本数之和，含改框和恢复 |
 | 所有项目 | `doubts`、`json_bytes` | 当前含 `doubt` 的块数、当前规范页总字节数 |
 | 所有项目 | `project_elapsed_seconds` | 从项目启动到统计时的经过时间，包含等待 |
-| 已有 `final/note.md` | `markdown_bytes`、`final_bytes` | 现有交付正文、整个交付目录的字节数。修订未重新交付时仍对应旧包 |
+| 已有成稿 | `markdown_bytes`、`final_bytes` | 最近一次交付的正文和整个笔记文件夹的字节数。修订未重新交付时仍对应旧版 |
 | 仅调试 | `first_success_rate` | 首次有记录的尝试即被接收的页数 `first_accepted` ÷ 有接收或退回记录的页数 `attempted_pages`。仅退回也计入分母，无记录时为 `null` |
 | 仅调试 | `rejected_submissions`、`reframes` | 记录的校验退回次数、改框版本数 |
 | 仅调试 | `flow_invocations`、`flow_seconds` | 有事件记录的命令数和累计耗时，含记录到的失败尝试。`plan`、`context`、`status`、`history`、`metrics` 和交互校对不计入 |

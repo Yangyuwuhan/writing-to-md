@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -13,7 +14,8 @@ sys.dont_write_bytecode = True
 
 import hwlib
 import project
-from bundle import figure_file, sha256_file
+from bundle import export_name, figure_file, sha256_file
+import styles
 from revisions import Journal, now
 
 
@@ -36,13 +38,24 @@ def source_digest(work: Path) -> str:
     return digest.hexdigest()
 
 
-def previous_title(work):
-    try:
-        manifest = project.read(work / "final/manifest.json")
-    except (OSError, ValueError):
-        return "手写笔记"
-    title = manifest.get("title") if isinstance(manifest, dict) else None
-    return title.strip() if isinstance(title, str) and title.strip() else "手写笔记"
+def default_title(work, index, pages):
+    previous = work / "work/manifest.json"
+    if previous.is_file():
+        return project.read(previous)["output_name"]
+    for doc, result in pages.values():
+        for block in doc["blocks"]:
+            if not isinstance(block, dict):
+                continue
+            for key, value in block.items():
+                if result.modules.get(key, {}).get("type") == "heading" and isinstance(value, str):
+                    plain = styles.render(value, None, "none").replace("**", "").replace("$", "")
+                    if plain.strip():
+                        return plain
+    source = Path(index["source"])
+    name = source.stem if source.suffix else source.name
+    if name and not re.fullmatch(r"(?i)(?:img|dsc|scan|微信图片|扫描件)?[\d\s._-]+", name):
+        return name
+    return "手写笔记-" + index["created_at"][:10].replace("-", "")
 
 
 def render(work: Path, folder: Path, title=None, requested=None, *, cached=None):
@@ -82,7 +95,8 @@ def render(work: Path, folder: Path, title=None, requested=None, *, cached=None)
         for name in names:
             source = figure_file(draft, "figures/" + name)
             shutil.copy2(source, folder / "figures" / name)
-    manifest = dict(title=(title or "").strip() or previous_title(work), generated_at=now(),
+    name = export_name((title or "").strip() or default_title(work, index, pages))
+    manifest = dict(title=name, generated_at=now(),
                     source_note="note.md", protocol=3, rule=status["rule"], review_mode=status["review_mode"],
                     pages=len(pages), fragments=fragments, open_questions=len(questions), questions=questions,
                     visual_review=status["visual_review"], warnings=status["warnings"],

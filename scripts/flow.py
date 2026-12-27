@@ -20,7 +20,7 @@ import metrics
 import planning
 import document
 import visual_review
-from revisions import Journal, consume_incoming, encoded, now
+from revisions import Journal, consume_incoming, encoded, now, source_array
 
 
 def run_step(script: str, *args: str) -> str:
@@ -186,7 +186,7 @@ def record_page(args: argparse.Namespace) -> dict:
             raise ValueError("归档缺少正文，无法恢复")
         raw = files[journal.path.name]
         doc = document.validate_saved(document.parse(raw.decode("utf-8-sig")), page, journal.path.name)
-        raw, confidence = encoded(doc["blocks"]), doc["confidence"]
+        raw, confidence = source_array(raw, doc), doc["confidence"]
         return submit(work, page, style, raw, force=args.force,
                       confidence=confidence, restored_from=args.revision)
     path = args.file.expanduser().absolute() if args.file else None
@@ -299,7 +299,8 @@ def auto_review(work, args, response):
 def finish(args):
     import finalize
     work = args.work.expanduser().resolve()
-    result = finalize.finish(work, title=args.title, requested=args.review_mode, force=args.force)
+    result = finalize.finish(work, title=args.title, requested=args.review_mode, force=args.force,
+                             keep_json=args.keep_json, new_copy=args.new_copy, overwrite_edits=args.overwrite_edits)
     if project.settings(work)["debug"]:
         result["metrics"] = str(work / "work/metrics/summary.json")
     return result
@@ -369,7 +370,8 @@ def main() -> None:
     finishing = commands.add_parser("finish", help="assemble and release after validation")
     finishing.add_argument("--work", type=Path, required=True)
     finishing.add_argument("--title")
-    finishing.add_argument("--force", action="store_true")
+    from finalize import export_options
+    export_options(finishing)
     finishing.add_argument("--review-mode", choices=project.MODES)
     stats = commands.add_parser("metrics", help="recompute project metrics from local records")
     stats.add_argument("--work", type=Path, required=True)

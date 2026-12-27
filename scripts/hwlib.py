@@ -2,7 +2,7 @@
 
 Every script is a small CLI that reads one project directory and writes into it.
 All commands take the project root. Editable state lives in work/ and
-the latest successful, self-contained delivery lives in final/.
+the published Markdown and images live in a separate, titled directory.
 """
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ DIRS = {
     "transcripts": "work/transcripts",
     "draft": "work/.cache/draft",
     "checks": "work/.cache/checks",
-    "final": "final",
 }
 PROJECT_MARKER = "work/project.json"
 PAGE_RE = re.compile(r"<!--\s*page:\s*(\d+)\s*-->")

@@ -27,7 +27,7 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 
 `start --pages` 使用原稿页号，目录内所有文件按自然顺序连续计页，从 1 开始。选页自动去重并按原稿顺序排列。后续命令都用从 1 重新编号的**项目页号**。
 
-选页时只生成所选页及其上一页的页图。默认的 `work/input/` 仍保留涉及的完整源文件，例如整份 PDF。分享转录结果时只发送 `final/`。
+选页时只生成所选页及其上一页的页图。默认的 `work/input/` 仍保留涉及的完整源文件，例如整份 PDF。分享转录结果时只发送 `finish` 返回的 `output` 文件夹。
 
 ```bash
 python scripts/flow.py start --input "../课堂.pdf" --work "../课堂选页" --pages "2-3,5"
@@ -95,9 +95,13 @@ python scripts/flow.py batch --work "../笔记项目" --pages "4" --force
 
 ## 审核与交付
 
+优先采用用户指定的笔记名，未指定时由 Agent 根据整本内容拟一个短标题，传给 `--title`。标题用于命名文件夹和 Markdown 文件，正文仍从原稿内容开始。
+
 ```bash
-python scripts/flow.py finish --work "../笔记项目" --title "学习笔记"
+python scripts/flow.py finish --work "../笔记项目" --title "高数课堂笔记"
 ```
+
+省略 `--title` 时沿用上次的笔记名。首次交付时，脚本依次尝试页稿中的首个标题、原文件名或输入目录名，最后用 `手写笔记-年月日`。脚本会处理文件名中的特殊字符和重名，实际名称以返回路径为准。
 
 `finish` 从 `work/transcripts/` 生成临时交付包和裁图，检查后发布。只要 `work/incoming/` 还有未提交页稿就会暂停交付。
 
@@ -123,7 +127,31 @@ python scripts/flow.py review --work "../笔记项目" --checked "2,4"
 
 快速模式也可用 `batch --review` 为本批成功提交的页生成对照，审核等级不变。重交、改框、恢复版本或更改当前页图、上一页图、规则快照后，原登记会失效。新面板只显示本次选页，未受影响页的登记会保留。
 
-本次返回 `released: true` 后交付整个 `final/`。已有 `final/` 时，确需重建才给 `finish` 加 `--force`。未指定 `--title` 时会沿用上次的标题。成功替换前，旧包会改名为 `work/backups/final-时间戳`。本次被拦截时不要把旧包当作新结果。
+本次返回 `released: true` 后交付整个笔记文件夹。以返回路径为准，以下是示例项目中的相对位置。
+
+| 返回字段 | 示例路径 | 用途 |
+| --- | --- | --- |
+| `output` | `高数课堂笔记/` | 移动或分享时带上整个文件夹，包含 `figures/` |
+| `deliverable` | `高数课堂笔记/高数课堂笔记.md` | 阅读正文 |
+| `review` | `work/review.md` | 查看交付说明、正文链接、审核结果和疑点 |
+| `manifest` | `work/manifest.json` | 核对来源、页码、文件和复核记录 |
+
+### 保留逐页 JSON
+
+给 `finish` 加 `--keep-json`，笔记文件夹内会多出 `json/page-001.json` 等页稿。这些是本次交付使用的[页数组](output-spec.md#agent-提交的页稿)。新提交的页稿保留原始文件内容和排版。网页改字或改框后导出最新校订的数组。旧项目若未保留原始排版，会按当前内容重新生成 JSON。文件可能带有疑点、原读法和裁框。分享前先检查内容。
+
+用相同的原稿、选页顺序和规则新建项目后，可直接复用这些页稿。下例假设已用 `start` 建好 `../重排项目`。
+
+```bash
+python scripts/flow.py batch --work "../重排项目" --dir "../笔记项目/高数课堂笔记/json"
+```
+
+### 重新交付
+
+更新页稿后，重新运行 `finish` 才会生成新成稿。**每次需要逐页 JSON 都要加 `--keep-json`**。交付失败时，旧目录仍可能存在，请检查本次的 `released`。
+
+- **保留旧目录**　加 `--new-copy` 另存一份。可用 `--title` 取新名字，同名时从 `高数课堂笔记 (2)/` 开始编号，正文文件与新文件夹同名。
+- **替换旧版**　加 `--force`，旧版备份到 `work/backups/final-时间戳/`。若在项目流程外改过成稿，先核对改动。只有明确允许覆盖这些改动时才用 `--force --overwrite-edits`。
 
 ## 交互校对
 
@@ -139,7 +167,7 @@ python scripts/flow.py review --work "../笔记项目" --open
 2. 点击「用默认阅读器打开」查看选页汇总 `work/.cache/draft/review-pages.md`。这是临时副本，外部编辑不会写回项目。
 3. 对照原稿，在疑点处保存改字或保留原文，解决该项。空正文要先补字。含子块或裁图的疑点如需修改，按[提交和续做](#提交和续做)重交该页。看不清时可以保留疑点。
 4. 每次解决疑点都会保存新版本。重新核对后点击「确认本页已核对」。面板不会回写 `work/incoming/`，继续修订请从当前规范页的 `blocks` 开始。
-5. 执行 `finish` 生成交付包。已有 `final/` 且确定要重建时加 `--force`。
+5. 执行 `finish` 生成笔记文件夹。已有成稿时按[重新交付](#重新交付)操作。
 
 ## 改框与恢复
 
@@ -158,18 +186,20 @@ python scripts/flow.py restore --work "../笔记项目" --page 4 --revision 1 --
 
 改框与恢复都会更新当前规范页，**不会回写 `work/incoming/`**。接着改字时，从当前 `work/transcripts/page-004.doc.json` 取出 `blocks` 数组作为新的 `work/incoming/page-004.json`，编辑后只重交该页。不要直接覆盖规范页或把整个规范页对象拿去提交。
 
-首次只保存当前页。修改时，旧稿和版本信息归档到 `work/history/page-NNN/vNNNN.json`。默认重复提交相同内容和置信度时沿用原版本。需要详细的原始提交和退回记录时，建项目时启用 `--debug`。统计可查 `python scripts/flow.py metrics --work "../笔记项目"`，口径见[测试方法](testing.md)。
+首次只保存当前页。修改时，旧稿和版本信息归档到 `work/history/page-NNN/vNNNN.json`。默认重复提交完全相同的页数组文件、置信度也未变化时沿用原版本。需要详细的原始提交和退回记录时，建项目时启用 `--debug`。统计可查 `python scripts/flow.py metrics --work "../笔记项目"`，口径见[测试方法](testing.md)。
 
 ## 归档、拆分与合并
 
-使用完整的 V3 交付包，目标目录放在所有输入包外。下面的拆分示例适用于至少 6 页的笔记。合并时按拆分命令实际返回的 `outputs` 替换路径，同名目录可能带数字后缀。
+输入可以是已交付的项目根目录，也可以是单独复制出来的笔记文件夹。需要一并保留原稿来源、疑点和复核记录时，使用项目根目录。目标目录放在所有输入目录外。下面的例子假设笔记名为「高数课堂笔记」，共 6 页。每一步按上一步返回的 `outputs` 替换输入路径，同名目录可能带数字后缀。
 
 ```bash
-python scripts/package.py archive "../笔记项目/final" --into "../资料库"
-python scripts/package.py split "../笔记项目/final" --part 1-3 "上篇" --part 4-6 "下篇" --into "../资料库"
+python scripts/package.py archive "../笔记项目" --into "../资料库"
+python scripts/package.py split "../资料库/高数课堂笔记" --part 1-3 "上篇" --part 4-6 "下篇" --into "../资料库"
 python scripts/package.py merge "../资料库/上篇" "../资料库/下篇" --title "合订本" --into "../资料库"
 ```
 
-合并至少需要两份交付包。拆分和合并会重排页码、重写图片路径及脚注引用，同步疑点和复核范围。原包保留。
+合并至少需要两份笔记。拆分和合并会重排页码、重写图片路径和脚注引用，并同步已有的疑点和复核范围。原件保留。每份输出的清单和报告单独放在 `--into` 指定目录下的 `work/<笔记名>/`，例如 `../资料库/work/合订本/review.md`。
+
+三个命令默认仅输出正文和 `figures/`。需要逐页 JSON 时，每一步都加 `--keep-json`。项目可提供与成稿一致的页稿，单独复制的笔记则需带上 `json/`。仅凭 Markdown 无法恢复原页数组。
 
 `python scripts/cleanup.py --work "../笔记项目"` 默认只预演。加 `--apply` 会校验交付包、当前源稿与待提交文件，仅清除 `work/.cache/` 内已知的预览和检查产物。页图、规范页、复核登记、版本、原稿副本和旧交付包保留。先关闭交互校对，另存需要的预览文件。清理后要新登记复核，请重新生成对照。

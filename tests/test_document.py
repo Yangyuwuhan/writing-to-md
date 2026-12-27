@@ -182,7 +182,7 @@ class TestPage(unittest.TestCase):
         page = document.Page([dict(image=box), dict(table=box)], self.profile, 7)
         self.assertEqual(page.figure_boxes, {tuple(box)})
         self.assertEqual(list(page.crop_refs.values()), [[box, box]])
-        self.assertIn("figures/page-007-crop-", page.markdown)
+        self.assertEqual(page.markdown.count("figures/p007-01.png"), 2)
         self.invalid(dict(image="file"), dict(image=[True,2,3,4]), dict(table=[0,0,3,1001]))
 
 

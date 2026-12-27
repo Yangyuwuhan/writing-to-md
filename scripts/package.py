@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Archive, split, and merge released Markdown note bundles."""
+"""Archive, split and merge notes. Library metadata lives outside the exported folders."""
 from __future__ import annotations
 
 import argparse
@@ -9,18 +9,24 @@ import shutil
 import sys
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
+import document
 import hwlib
 import mdcheck
+from assemble import source_digest
 from bundle import (
-    DEFINITION, FOOTNOTE, entry_text, figure_file, footnote_refs, page_bodies,
-    replace_ranges, sha256_file, visible_markdown,
+    DEFINITION, FOOTNOTE, export_name, figure_file, figure_name, footnote_refs, page_bodies,
+    numbered_name, release_paths, replace_ranges, sha256_file, visible_markdown,
 )
 from finalize import review_text
+from project import verify_png
+from revisions import source_array
 
 PAGE_LIST = re.compile(r"[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*")
 
@@ -30,8 +36,9 @@ class Bundle:
     path: Path
     manifest: dict
     pages: list[str]
-    figures: dict[str, Path]
+    figures: dict[str, tuple[Path, str]]
     definitions: dict[str, tuple[int, str]]
+    arrays: dict[int, bytes]
 
 
 def footnote_definitions(pages: list[str]) -> dict[str, tuple[int, str]]:
@@ -55,17 +62,89 @@ def check_markdown(note: Path, page_count: int) -> dict:
     return report
 
 
-def load_bundle(path: Path) -> Bundle:
-    path = path.resolve(strict=True)
-    for name in ("note.md", "manifest.json", "review.md"):
-        file = path / name
-        if not file.is_file() or file.is_symlink():
-            hwlib.fail(f"{path}: missing or linked {name}")
-    manifest = hwlib.read_json(path / "manifest.json")
+def read_manifest(file: Path) -> dict:
+    if file.resolve() != file or not file.is_file():
+        hwlib.fail(f"{file}: missing or linked manifest")
+    manifest = hwlib.read_json(file)
     if not isinstance(manifest, dict) or manifest.get("released") is not True:
-        hwlib.fail(f"{path}: requires a released note bundle")
-    if manifest.get("source_note") != "note.md" or manifest.get("md_sha256") != sha256_file(path / "note.md"):
-        hwlib.fail(f"{path}: note.md does not match manifest")
+        hwlib.fail(f"{file}: requires a released note bundle")
+    return manifest
+
+
+def locate(path: Path) -> tuple[Path, dict, Path | None]:
+    """Recognize a project, a library note, a legacy package or a detached export."""
+    if (path / hwlib.PROJECT_MARKER).is_file():
+        current = path / "work/manifest.json"
+        if not current.exists() and (path / "final/manifest.json").is_file():
+            return path / "final/note.md", read_manifest(path / "final/manifest.json"), path
+        manifest = read_manifest(current)
+        return release_paths(path, manifest)[1], manifest, path
+    root = path.parent
+    if (root / hwlib.PROJECT_MARKER).is_file() and (root / "work/manifest.json").is_file():
+        manifest = read_manifest(root / "work/manifest.json")
+        folder, note = release_paths(root, manifest)
+        if folder == path:
+            return note, manifest, root
+    library = root / "work" / path.name / "manifest.json"
+    if library.is_file():
+        manifest = read_manifest(library)
+        if manifest.get("output_name") != path.name:
+            hwlib.fail(f"{path}: output directory does not match manifest")
+        return path / (path.name + ".md"), manifest, None
+    if (path / "manifest.json").is_file():
+        project = root if path.name == "final" and (root / hwlib.PROJECT_MARKER).is_file() else None
+        return path / "note.md", read_manifest(path / "manifest.json"), project
+
+    # The user can move a clean folder without retaining any audit records.
+    notes = list(path.glob("*.md"))
+    if len(notes) != 1 or notes[0].resolve() != notes[0]:
+        hwlib.fail(f"{path}: 单独导出的笔记目录须有一个 Markdown 文件")
+    note, = notes
+    count = sum(bool(mdcheck.PAGE_LINE_RE.fullmatch(line))
+                for line in hwlib.scan_code(hwlib.read_text(note).splitlines())[0])
+    return note, dict(title=note.stem, pages=count, source_note=note.name, md_sha256=sha256_file(note),
+                      protocol=3, questions=[], open_questions=0, boundaries=[], review_mode="unknown",
+                      visual_review=dict(mode="unknown", checked=[], required=[], pending=[],
+                                         unreviewed=list(range(1, count + 1)))), None
+
+
+def read_arrays(path: Path, manifest: dict, project: Path | None) -> dict[int, bytes]:
+    """Use the matching release's page arrays, never newer unexported edits."""
+    output = {}
+    hashes = manifest.get("json_files", {})
+    saved = path / "json"
+    numbers = range(1, manifest["pages"] + 1)
+    if not isinstance(hashes, dict) or (hashes and set(hashes) != {f"page-{n:03d}.json" for n in numbers}):
+        hwlib.fail(f"{path}: 原页 JSON 清单无效")
+    if hashes or ("released" not in manifest and saved.is_dir()):
+        for n in numbers:
+            file = saved / f"page-{n:03d}.json"
+            if file.resolve() != file or not file.is_file():
+                hwlib.fail(f"{file}: 找不到可用的原页 JSON")
+            raw = file.read_bytes()
+            if hashes and hashes.get(file.name) != sha256(raw).hexdigest():
+                hwlib.fail(f"{file}: 原页 JSON 已修改")
+            if not isinstance(document.parse(raw.decode("utf-8-sig")), list):
+                hwlib.fail(f"{file}: 需要原始页数组")
+            output[n] = raw
+    elif project and manifest.get("source_digest") == source_digest(project):
+        for n in numbers:
+            file = project / hwlib.DIRS["transcripts"] / f"page-{n:03d}.doc.json"
+            output[n] = source_array(file.read_bytes(), document.read_page(file, n))
+        if manifest["source_digest"] != source_digest(project):
+            hwlib.fail("读取期间源稿已变，请重新交付")
+    else:
+        hwlib.fail(f"{path}: 无法取得与成稿一致的原页 JSON，请从项目重新交付或省略 --keep-json")
+    return output
+
+
+def load_bundle(path: Path, keep_json=False) -> Bundle:
+    note_file, manifest, project = locate(path.resolve(strict=True))
+    path = note_file.parent
+    if not note_file.is_file() or note_file.resolve() != note_file:
+        hwlib.fail(f"{note_file}: missing or linked note")
+    if manifest.get("source_note") != note_file.name or manifest.get("md_sha256") != sha256_file(note_file):
+        hwlib.fail(f"{note_file}: note does not match manifest")
     count = manifest.get("pages")
     if type(count) is not int or count < 1:
         hwlib.fail(f"{path}: invalid page count")
@@ -75,8 +154,10 @@ def load_bundle(path: Path) -> Bundle:
     if type(question_count) is not int or question_count < 0:
         hwlib.fail(f"{path}: invalid open_questions")
     records = manifest.get("questions")
+    visual = manifest.get("visual_review")
     if (manifest.get("protocol") != 3 or not isinstance(records, list) or len(records) != question_count
-            or not isinstance(manifest.get("visual_review"), dict)
+            or not isinstance(visual, dict) or not isinstance(visual.get("mode"), str)
+            or any(not isinstance(visual.get(key), list) for key in ("checked", "required", "unreviewed"))
             or any(not isinstance(q, dict) or type(q.get("page")) is not int
                    or not 1 <= q["page"] <= manifest["pages"] or not isinstance(q.get("text"), str)
                    or not isinstance(q.get("path"), str) for q in records)):
@@ -97,36 +178,23 @@ def load_bundle(path: Path) -> Bundle:
         for pair in boundaries
     ):
         hwlib.fail(f"{path}: invalid handoff boundaries")
-    note = hwlib.read_text(path / "note.md")
+    note = hwlib.read_text(note_file)
     pages = page_bodies(note, count)
-    figures = {
-        match[1].strip(): figure_file(path, match[1].strip())
-        for match in hwlib.IMAGE_RE.finditer(visible_markdown(note))
-    }
+    figures = {}
     hashes = manifest.get("figures")
-    if hashes is not None and hashes != {name.removeprefix("figures/"): sha256_file(file)
-                                         for name, file in figures.items()}:
+    for match in hwlib.IMAGE_RE.finditer(visible_markdown(note)):
+        target = match[1].strip()
+        if target not in figures:
+            file = figure_file(path, target)
+            if hashes is None:
+                verify_png(file)
+            figures[target] = (file, sha256_file(file))
+    if hashes is not None and hashes != {file.removeprefix("figures/"): digest
+                                         for file, (_, digest) in figures.items()}:
         hwlib.fail(f"{path}: figure content does not match manifest")
-    check_markdown(path / "note.md", count)
-    return Bundle(path, manifest, pages, figures, footnote_definitions(pages))
-
-
-def copy_figures(figures: dict[str, Path], output: Path) -> None:
-    (output / "figures").mkdir(parents=True, exist_ok=True)
-    for relative, source in figures.items():
-        destination = output / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
-
-
-def archive(source: Bundle, output: Path) -> None:
-    output.mkdir()
-    for name in ("note.md", "manifest.json", "review.md"):
-        shutil.copy2(source.path / name, output / name)
-    if sha256_file(output / "note.md") != source.manifest["md_sha256"]:
-        hwlib.fail(f"{source.path}: note changed during archive")
-    copy_figures(source.figures, output)
-    hwlib.write_text(output / "README.md", entry_text(source.manifest, len(source.figures)))
+    check_markdown(note_file, count)
+    arrays = read_arrays(path, manifest, project) if keep_json else {}
+    return Bundle(path, manifest, pages, figures, footnote_definitions(pages), arrays)
 
 
 def parse_pages(value: str, count: int) -> list[int]:
@@ -162,18 +230,19 @@ def selected_bodies(source: Bundle, selected: list[int]) -> list[str]:
 
 
 def rewrite(
-    text: str, source: Bundle, figures: dict[str, Path], namespace: str,
+    text: str, source: Bundle, figures: dict[str, tuple[Path, str]], namespace: str, page: int,
 ) -> str:
     edits = []
+    seen = {}
     visible = visible_markdown(text)
     for match in hwlib.IMAGE_RE.finditer(visible):
         relative = match[1].strip()
-        target = f"figures/{namespace}{relative.removeprefix('figures/')}"
+        target = seen.setdefault(relative, "figures/" + figure_name(page, len(seen) + 1))
         figures[target] = source.figures[relative]
         if target != relative:
             edits.append((*match.span(1), target))
     if namespace:
-        edits.extend((*match.span(1), f"{namespace[:-1]}-{match[1]}") for match in FOOTNOTE.finditer(visible))
+        edits.extend((*match.span(1), f"{namespace}-{match[1]}") for match in FOOTNOTE.finditer(visible))
     return replace_ranges(text, edits)
 
 
@@ -216,16 +285,58 @@ def original_page_files(source: Bundle) -> dict[int, dict]:
     return files if offset == len(source.pages) else {}
 
 
-def compose(
-    selection: list[tuple[Bundle, list[int]]], title: str, output: Path,
-) -> None:
-    output.mkdir()
+def write_bundle(output: Path, manifest: dict, bodies: list[str], figures: dict[str, tuple[Path, str]],
+                 arrays: dict[int, bytes], *, original: bytes | None = None) -> None:
+    (output / "figures").mkdir(parents=True)
+    note = output / (output.name + ".md")
+    if original is None:
+        sections = [f"<!-- page:{page} -->" + ("\n\n" + body if body else "")
+                    for page, body in enumerate(bodies, 1)]
+        hwlib.write_text(note, "\n\n".join(sections) + "\n")
+    else:
+        note.write_bytes(original)
+    for target, (source, _) in figures.items():
+        shutil.copy2(source, output / target)
+    json_files = {}
+    if arrays:
+        (output / "json").mkdir()
+        for page, raw in arrays.items():
+            file = output / "json" / f"page-{page:03d}.json"
+            file.write_bytes(raw)
+            json_files[file.name] = sha256(raw).hexdigest()
+
+    report = check_markdown(note, len(bodies))
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    manifest = dict(manifest, generated_at=stamp, released=True, released_at=stamp, deliverable="markdown",
+                    title=output.name, output_name=output.name, source_note=note.name, md_sha256=sha256_file(note),
+                    figures={Path(target).name: digest for target, (_, digest) in figures.items()},
+                    json_files=json_files)
+    manifest["warnings"] = [w for w in manifest["warnings"] if not w.get("code")] + report["warnings"]
+    state = output.parent / "work" / output.name
+    hwlib.write_json(state / "manifest.json", manifest)
+    link = quote(f"../../{output.name}/{note.name}")
+    review = review_text(report, manifest, len(figures), len(hwlib.read_text(note).splitlines()), note_link=link)
+    hwlib.write_text(state / "review.md", review)
+
+
+def archive(source: Bundle, output: Path) -> None:
+    """Preserve current notes byte-for-byte. Normalize old crop names on import."""
+    figures = {}
+    bodies = [rewrite(body, source, figures, "", page) for page, body in enumerate(source.pages, 1)]
+    original = (source.path / source.manifest["source_note"]).read_bytes()
+    if sha256(original).hexdigest() != source.manifest["md_sha256"]:
+        hwlib.fail(f"{source.path}: note changed during archive")
+    write_bundle(output, source.manifest, bodies, figures, source.arrays,
+                 original=original if bodies == source.pages else None)
+
+
+def compose(selection: list[tuple[Bundle, list[int]]], output: Path) -> None:
     bodies, fragments, questions, boundaries = [], [], [], []
     checked, required, warnings, modes = [], [], [], set()
     inputs = {}
-    figures: dict[str, Path] = {}
+    figures, arrays = {}, {}
     for index, (source, numbers) in enumerate(selection, 1):
-        namespace = f"source-{index}/" if len(selection) > 1 else ""
+        namespace = f"source-{index}" if len(selection) > 1 else ""
         records = fragment_records(source)
         # Only consecutive pairs that remain in order are still boundaries.
         for i, (left, right) in enumerate(zip(numbers, numbers[1:]), 1):
@@ -235,8 +346,9 @@ def compose(
         known_inputs = {(item["file"], item.get("sha256")): item for item in source.manifest["original_inputs"]}
         for old_page, body in zip(numbers, selected_bodies(source, numbers)):
             page = len(bodies) + 1
-            body = rewrite(body, source, figures, namespace)
-            bodies.append(f"<!-- page:{page} -->" + ("\n\n" + body if body else ""))
+            bodies.append(rewrite(body, source, figures, namespace, page))
+            if source.arrays:
+                arrays[page] = source.arrays[old_page]
             record = records.get(old_page, {})
             confidence = record.get("confidence")
             origin = record.get("origin")
@@ -253,8 +365,7 @@ def compose(
             fragments.append({"page": page, "confidence": confidence, "origin": origin,
                               **{k: record[k] for k in ("source", "source_page", "source_index", "continuation") if k in record}})
             questions.extend(dict(q, page=page) for q in source.manifest["questions"] if q["page"] == old_page)
-            warnings.extend(dict(w, page=page) for w in source.manifest["warnings"]
-                            if w.get("page") == old_page and not w.get("code"))
+            warnings.extend(dict(w, page=page) for w in source.manifest["warnings"] if w.get("page") == old_page)
             visual = source.manifest["visual_review"]
             modes.add(visual["mode"])
             if old_page in visual["checked"]:
@@ -262,52 +373,49 @@ def compose(
             if old_page in visual["required"]:
                 required.append(page)
 
-    note = output / "note.md"
-    text = "\n\n".join(bodies) + "\n"
-    hwlib.write_text(note, text)
-    copy_figures(figures, output)
-    report = check_markdown(note, len(bodies))
-    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
     manifest = {
-        "title": title, "generated_at": stamp, "source_note": "note.md", "pages": len(bodies),
-        "protocol": 3, "questions": questions, "warnings": warnings + report["warnings"],
-        "boundaries": boundaries, "figures": {name.removeprefix("figures/"): sha256_file(file)
-                                              for name, file in figures.items()},
+        "pages": len(bodies), "protocol": 3, "questions": questions,
+        "warnings": warnings, "boundaries": boundaries,
         "review_mode": next(iter(modes)) if len(modes) == 1 else "mixed",
         "visual_review": dict(checked=checked, unreviewed=[p for p in range(1, len(bodies)+1) if p not in checked],
                               mode=next(iter(modes)) if len(modes) == 1 else "mixed",
                               required=required, pending=sorted(set(required) - set(checked))),
         "fragments": fragments, "open_questions": len(questions), "original_inputs": list(inputs.values()),
-        "released": True, "released_at": stamp, "md_sha256": sha256_file(note), "deliverable": "markdown",
     }
-    hwlib.write_json(output / "manifest.json", manifest)
-    hwlib.write_text(output / "review.md", review_text(report, manifest, len(figures), len(text.splitlines())))
-    hwlib.write_text(output / "README.md", entry_text(manifest, len(figures)))
+    write_bundle(output, manifest, bodies, figures, arrays)
 
 
-def publish(staged: list[tuple[str, Path]], into: Path) -> list[Path]:
-    created = []
+def available_output(title: str, staging: Path, into: Path) -> Path:
+    """Keep the note stem, folder, and audit directory in sync on collisions."""
+    base = export_name(title)
+    index, name = 1, base
+    while any((root / name).exists() or (root / name).is_symlink() for root in (into, into / "work", staging)):
+        index += 1
+        name = numbered_name(base, index)
+    return staging / name
+
+
+def publish(staged: list[Path], into: Path) -> list[Path]:
+    """Install each complete directory with a single rename. Roll back the group on failure."""
+    state = into / "work"
+    new_state = not state.exists()
+    state.mkdir(exist_ok=not new_state)
+    installed = []
     try:
-        for title, package in staged:
-            base = hwlib.sanitize_project_name(title)
-            index = 0
-            while True:
-                destination = into / (f"{base} ({index})" if index else base)
-                try:
-                    destination.mkdir()
-                except FileExistsError:
-                    index += 1
-                else:
-                    break
-            created.append(destination)
-            # Publish the entry page only after the files it links to are in place.
-            for item in sorted(package.iterdir(), key=lambda path: path.name == "README.md"):
-                item.rename(destination / item.name)
+        for package in staged:
+            for source in (package.parent / "work" / package.name, package):
+                destination = into / source.relative_to(package.parent)
+                if destination.exists() or destination.is_symlink():
+                    raise ValueError(f"目标路径已被占用 {destination}")
+                source.rename(destination)
+                installed.append((source, destination))
     except BaseException:
-        for destination in reversed(created):
-            shutil.rmtree(destination)
+        for source, destination in reversed(installed):
+            destination.rename(source)
+        if new_state and not any(state.iterdir()):
+            state.rmdir()
         raise
-    return created
+    return [into / package.name for package in staged]
 
 
 def main() -> None:
@@ -323,6 +431,7 @@ def main() -> None:
     merge_args.add_argument("--title", required=True)
     for command in (archive_args, split_args, merge_args):
         command.add_argument("--into", required=True, type=Path)
+        command.add_argument("--keep-json", action="store_true", help="include each original page array in json/")
     args = parser.parse_args()
 
     try:
@@ -333,10 +442,9 @@ def main() -> None:
         input_paths = [path.expanduser().resolve(strict=True) for path in input_paths]
         if any(hwlib.is_within(into, path) for path in input_paths):
             hwlib.fail("output directory must be outside the input bundles")
-        sources = [load_bundle(path) for path in input_paths]
-        if args.command != "archive":
-            for source in sources:
-                fragment_records(source)
+        if (into / "work").resolve() != into / "work":
+            hwlib.fail("资料库管理目录不可使用链接")
+        sources = [load_bundle(path, args.keep_json) for path in input_paths]
         if args.command == "split":
             jobs = [(title.strip(), [(sources[0], parse_pages(pages, len(sources[0].pages)))])
                     for pages, title in args.part]
@@ -349,14 +457,14 @@ def main() -> None:
         into.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(prefix=".w2md-package-", dir=into) as temp_out:
             staged = []
-            for index, (title, selection) in enumerate(jobs):
-                output = Path(temp_out) / f"package-{index}"
+            for title, selection in jobs:
+                output = available_output(title, Path(temp_out), into)
                 if selection:
-                    compose(selection, title, output)
+                    compose(selection, output)
                 else:
                     archive(sources[0], output)
-                load_bundle(output)
-                staged.append((title, output))
+                load_bundle(output, args.keep_json)
+                staged.append(output)
             paths = publish(staged, into)
     except (OSError, UnicodeError, ValueError) as exc:
         hwlib.fail(str(exc))

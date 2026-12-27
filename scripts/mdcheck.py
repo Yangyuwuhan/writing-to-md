@@ -118,20 +118,20 @@ def check(note: Path, expected_pages: int) -> dict:
     warnings: list[dict] = []
     raw = note.read_bytes()
     if raw.startswith(b"\xef\xbb\xbf"):
-        errors.append({"code": "bom", "message": "note.md must not start with a UTF-8 BOM"})
+        errors.append({"code": "bom", "message": f"{note.name} must not start with a UTF-8 BOM"})
     if b"\r\n" in raw or b"\r" in raw:
-        errors.append({"code": "crlf", "message": "note.md must use LF line endings"})
+        errors.append({"code": "crlf", "message": f"{note.name} must use LF line endings"})
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
-        errors.append({"code": "encoding", "message": f"note.md is not UTF-8: {exc}"})
+        errors.append({"code": "encoding", "message": f"{note.name} is not UTF-8: {exc}"})
         text = raw.decode("utf-8", errors="replace")
     if text.startswith("\ufeff"):
         text = text.lstrip("\ufeff")
     if not text.endswith("\n"):
-        errors.append({"code": "final-newline", "message": "note.md must end with exactly one newline"})
+        errors.append({"code": "final-newline", "message": f"{note.name} must end with exactly one newline"})
     elif text.endswith("\n\n"):
-        errors.append({"code": "final-newline", "message": "note.md has extra blank lines at the end"})
+        errors.append({"code": "final-newline", "message": f"{note.name} has extra blank lines at the end"})
     for index, line in enumerate(text.splitlines()):
         if line.endswith((" ", "\t")):
             errors.append(

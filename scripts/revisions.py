@@ -1,5 +1,6 @@
 """One current document per page. Only superseded revisions need an archive."""
 from contextlib import contextmanager
+from codecs import BOM_UTF8
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -17,6 +18,31 @@ def now():
 
 def encoded(data):
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+ARRAY_PREFIX = b',\n  "blocks": '
+
+
+def page_bytes(doc, raw):
+    """Keep the submitted array verbatim as the last field, without a second copy."""
+    blocks = doc.pop("blocks")
+    doc["source_sha256"] = sha256(raw).hexdigest()
+    doc["sha256"] = sha256(encoded(dict(doc, blocks=blocks))).hexdigest()
+    header = encoded(doc).removesuffix(b"\n}\n")
+    return header + ARRAY_PREFIX + raw.removeprefix(BOM_UTF8) + b"\n}\n"
+
+
+def source_array(saved, doc):
+    """Recover the current submission, including its original whitespace and BOM."""
+    if "source_sha256" not in doc:
+        return encoded(doc["blocks"])
+    _, sep, body = saved.partition(ARRAY_PREFIX)
+    if sep and body.endswith(b"\n}\n"):
+        raw = body[:-3]
+        for value in (raw, BOM_UTF8 + raw):
+            if sha256(value).hexdigest() == doc["source_sha256"]:
+                return value
+    raise ValueError("原始页数组与校验信息不符，请检查第 %s 页" % doc["page"])
 
 
 def consume_incoming(work, page, path, raw):
@@ -142,7 +168,8 @@ class Journal:
         content = json.loads(files[self.path.name])
         if current and not restored_from and not self.debug():
             old = json.loads(previous)
-            if all(old[k] == v for k, v in content.items()) and self.path.read_bytes() == previous:
+            if (all(old[k] == v for k, v in content.items()) and source_array(previous, old) == raw
+                    and self.path.read_bytes() == previous):
                 return dict(revision=current, archive=None)
         event = "replace" if previous is not None else "submit"
         if restored_from:
@@ -152,7 +179,7 @@ class Journal:
         doc = dict(content, revision=number, at=now(), event=event)
         if restored_from:
             doc["restored_from"] = restored_from
-        doc["sha256"] = sha256(encoded(doc)).hexdigest()
+        saved_page = page_bytes(doc, raw)
         archive = self.version(current) if current else None
         if damaged:
             archive = self.root / f"damaged-{uuid4().hex}.json"
@@ -161,7 +188,7 @@ class Journal:
             raise ValueError("原稿归档目录不可使用链接")
         with TemporaryDirectory(dir=self.folder) as directory:
             temp = Path(directory) / "next.json"
-            temp.write_bytes(encoded(doc))
+            temp.write_bytes(saved_page)
             if (self.path.read_bytes() if self.path.exists() else None) != previous:
                 raise ValueError("保存时源稿发生变化，请重新核对")
             created = []

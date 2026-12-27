@@ -114,7 +114,8 @@ class PageJournal(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, malformed.name):
             finalize.finish(self.work)
         self.assertEqual(malformed.read_bytes(), raw)
-        self.assertFalse((self.work / "final").exists())
+        self.assertEqual(list(self.work.iterdir()), [self.state])
+        self.assertFalse((self.state / "manifest.json").exists())
 
     def test_corrupt_archive_cannot_replace_current(self):
         journal = self.journal

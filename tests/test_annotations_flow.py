@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from PIL import Image
-from smoke_support import run
+from smoke_support import check_delivery, run
 
 
 class ArrowNotes(unittest.TestCase):
@@ -32,8 +32,9 @@ class ArrowNotes(unittest.TestCase):
             save(2, ["函数在闭区间上连续。取 $x=2$。", {"annotation": "不能漏", "target": "闭区间"},
                      {"annotation": "代入", "target": "$x=2$"}])
             flow("batch")
-            self.assertTrue(flow("finish")["released"])
-            note = work / "final/note.md"
+            result = flow("finish")
+            self.assertTrue(result["released"])
+            note = check_delivery(work, result)
             first, second = note.read_text(encoding="utf-8").split("<!-- page:2 -->")
             self.assertIn(r"\frac{4h+\textcolor{#C00000}{h^2}}{h}$$", first)
             self.assertRegex(first, r"\$\$\n+\[\^p1-a1\](?!:)")
@@ -48,7 +49,7 @@ class ArrowNotes(unittest.TestCase):
             self.assertTrue(batch["submitted"][0]["warnings"])
             self.assertEqual(flow("status")["visual_review"]["pending"], [1])
             run("flow.py", "finish", "--work", work, "--force", expect=2)
-            self.assertEqual((work / "final/note.md").read_text(encoding="utf-8").split("<!-- page:2 -->")[0], first)
+            self.assertEqual(note.read_text(encoding="utf-8").split("<!-- page:2 -->")[0], first)
             self.assertFalse((work / "work/.cache/draft/note.md").exists())
             draft = Path(batch["review"]["markdown"]).read_text(encoding="utf-8")
             self.assertIn("> 看这里", draft)
@@ -56,7 +57,9 @@ class ArrowNotes(unittest.TestCase):
 
             save(1, ["订正"])
             flow("batch", "--pages", "1", "--force")
-            self.assertTrue(flow("finish", "--force")["released"])
+            result = flow("finish", "--force")
+            self.assertTrue(result["released"])
+            self.assertEqual(check_delivery(work, result), note)
             revised, unchanged = note.read_text(encoding="utf-8").split("<!-- page:2 -->")
             self.assertNotIn("[^p1-", revised)
             self.assertNotIn("别把这一项丢了", revised)

@@ -66,7 +66,7 @@ def instructions(profile, full=False):
             "默认输出使用 HTML span 处理文字，用 LaTeX textcolor 处理公式。default 恢复普通色。若恢复范围处在分式等分组内部，使用黑色以保留公式结构。",
             "markers 保留双层标记，便于后期排版。none 仅从成稿去掉笔色。两者都保留 JSON 中的原始标注。",
             "涂改后能读清的文字写入正文，位置、原读法和多个疑点合并到同一块的 doubt。不要将缺字两侧的数字或算式拼成新的结论。需要时将断开的片段记入说明。",
-            "每个含 doubt 的块计一项，页号与块路径进入 review.md。普通问号和加粗问号保持正文含义。", ""])
+            "每个含 doubt 的块计一项，页号与块路径进入 work/review.md。普通问号和加粗问号保持正文含义。", ""])
         if "table" in ids:
             lines.extend([
                 "## 表格选择", "",

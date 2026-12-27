@@ -29,21 +29,69 @@ def inline_text(value: str) -> str:
     return re.sub(r"([\\`*_\[\]<>#&])", r"\\\1", text)
 
 
-def entry_text(manifest: dict, images: int) -> str:
-    title = inline_text(manifest["title"])
-    sources = dict.fromkeys(item["file"] for item in manifest["original_inputs"] if "file" in item)
-    source_text = "、".join(inline_text(name) for name in sources) or "未记录"
-    status = "格式检查通过" if manifest["released"] else "待修正"
-    return (
-        f"# {title}\n\n"
-        "- [打开正文](note.md)\n"
-        "- [查看审核说明](review.md)\n\n"
-        f"- 页数：{manifest['pages']}\n"
-        f"- 图片：{images} 个\n"
-        f"- 来源：{source_text}\n"
-        f"- 交付状态：{status}\n"
-        f"- 待核对事项：{manifest['open_questions']} 项\n"
-    )
+def export_name(title: str) -> str:
+    """One portable component for both the directory and the note stem."""
+    text = hwlib.sanitize_project_name(title)
+    text = re.sub(r"(?i)(?:\.md)+$", "", text).strip(" .")
+    text = re.sub(r"[\[\]#^]", "-", text).strip()
+    if not text or not text.strip("-"):
+        text = "手写笔记"
+    if text.casefold() == "work" or re.match(r"(?i)^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(?:\.|$)", text):
+        text = "笔记-" + text
+    return _fit(text, "")
+
+
+def _fit(text: str, suffix: str) -> str:
+    """Keep room for collisions and .md on UTF-8 and UTF-16 file systems."""
+    raw = text[:80-len(suffix)].encode("utf-8")[:240-len(suffix)]
+    base = raw.decode("utf-8", "ignore").rstrip(" .")
+    return base + suffix
+
+
+def numbered_name(base: str, index: int) -> str:
+    return _fit(base, f" ({index})")
+
+
+def figure_name(page: int, order: int) -> str:
+    return f"p{page:03d}-{order:02d}.png"
+
+
+def release_paths(work: Path, manifest: dict) -> tuple[Path, Path]:
+    """Never follow an arbitrary path supplied by a mutable manifest."""
+    name = manifest.get("output_name") if isinstance(manifest, dict) else None
+    if (not isinstance(name, str) or not name or export_name(name) != name
+            or manifest.get("source_note") != name + ".md"):
+        raise ValueError("交付清单中的目录或正文名称无效")
+    folder = work.resolve() / name
+    note = folder / manifest["source_note"]
+    if folder.resolve() != folder or note.resolve() != note:
+        raise ValueError("交付目录和正文不可使用链接")
+    return folder, note
+
+
+def verify_export(work: Path, manifest: dict) -> None:
+    """Check the whole published tree, including new, deleted and renamed files."""
+    folder, note = release_paths(work, manifest)
+    if not note.is_file() or sha256_file(note) != manifest.get("md_sha256"):
+        raise ValueError(f"{note.name} does not match md_sha256")
+    expected = {note.name, "figures"}
+    if manifest.get("json_files"):
+        expected.add("json")
+    if {p.name for p in folder.iterdir()} != expected:
+        raise ValueError("交付目录内的文件发生了变化")
+    for name, key in (("figures", "figures"), ("json", "json_files")):
+        if name not in expected:
+            continue
+        root = folder / name
+        if not root.is_dir() or root.resolve() != root:
+            raise ValueError(f"无效的目录 {root}")
+        files = {}
+        for path in root.iterdir():
+            if path.resolve() != path or not path.is_file():
+                raise ValueError(f"无效的交付文件 {path}")
+            files[path.name] = sha256_file(path)
+        if files != manifest.get(key):
+            raise ValueError(f"{name} 与交付清单不符")
 
 
 def visible_markdown(text: str) -> str:
@@ -85,7 +133,7 @@ def page_bodies(text: str, expected: int) -> list[str]:
             if not text[comment.end():end].strip():
                 anchors.append((int(match[1]), comment.start(), end))
     if [number for number, _, _ in anchors] != list(range(1, expected + 1)):
-        hwlib.fail(f"expected {expected} consecutive page markers in note.md")
+        hwlib.fail(f"expected {expected} consecutive page markers in Markdown")
     return [
         text[end:anchors[index + 1][1] if index + 1 < len(anchors) else len(text)].strip("\n")
         for index, (_, _, end) in enumerate(anchors)
