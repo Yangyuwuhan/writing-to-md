@@ -11,7 +11,8 @@
   "template": "",
   "examples": [
     {
-      "annotation": "先看定义。"
+      "annotation": "把每一列的折痕数加上 1，恰好得到这一列的段数。",
+      "label": "观察"
     }
   ]
 }

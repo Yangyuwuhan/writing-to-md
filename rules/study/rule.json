@@ -8,16 +8,16 @@
     "heading",
     "image",
     "table",
-    "question",
-    "solution",
     "annotation",
-    "note",
-    "supplement",
-    "summary",
     "definition",
     "theorem",
     "proposition",
-    "proof"
+    "proof",
+    "question",
+    "solution",
+    "note",
+    "supplement",
+    "summary"
   ],
   "overrides": {}
 }

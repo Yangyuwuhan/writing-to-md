@@ -11,24 +11,7 @@
   "template": "",
   "examples": [
     {
-      "table": "|项目|数量|\n|---|---|\n|样本|3|"
-    },
-    {
-      "table": "\\begin{array}{c|cc}X&0&1\\\\\\hline P&0.4&0.6\\end{array}"
-    },
-    {
-      "table": "flowchart TD\nA[开始] --> B[结束]"
-    },
-    {
-      "table": "<table><tr><th colspan=\"2\">甲</th></tr><tr><td>1</td><td>2</td></tr></table>"
-    },
-    {
-      "table": [
-        50,
-        200,
-        950,
-        700
-      ]
+      "table": "| 对折次数 | 1 | 2 | 3 | 4 |\n| --- | --- | --- | --- | --- |\n| 段数 | 2 | 4 | 8 | 16 |\n| 折痕数 | 1 | 3 | 7 | 15 |"
     }
   ]
 }

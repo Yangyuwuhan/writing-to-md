@@ -11,8 +11,8 @@
   "template": "",
   "examples": [
     {
-      "proposition": "两个偶数之和为偶数。",
-      "label": "命题 1"
+      "proposition": "将纸条连续对折 $n$ 次后展开，折痕数为 $2^n-1$。",
+      "label": "命题"
     }
   ]
 }

@@ -239,118 +239,6 @@
         },
         {
           "type": "object",
-          "description": "原稿已有题号或明确题干，保留分问顺序。",
-          "required": [
-            "question"
-          ],
-          "properties": {
-            "question": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/$defs/following"
-                  }
-                }
-              ]
-            },
-            "label": {
-              "type": "string",
-              "pattern": "^[^\\r\\n]*$",
-              "description": "照录"
-            },
-            "ink": {
-              "enum": [
-                "red",
-                "blue",
-                "green",
-                "orange",
-                "purple",
-                "gray",
-                "default"
-              ]
-            },
-            "doubt": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "doubt_box": {
-              "$ref": "#/$defs/doubtBox"
-            },
-            "continuation": {
-              "const": true
-            }
-          },
-          "additionalProperties": false,
-          "dependentRequired": {
-            "doubt_box": [
-              "doubt"
-            ]
-          }
-        },
-        {
-          "type": "object",
-          "description": "只录原稿已有解答，空白不补。",
-          "required": [
-            "solution"
-          ],
-          "properties": {
-            "solution": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/$defs/following"
-                  }
-                }
-              ]
-            },
-            "label": {
-              "type": "string",
-              "pattern": "^[^\\r\\n]*$",
-              "description": "默认「解」"
-            },
-            "ink": {
-              "enum": [
-                "red",
-                "blue",
-                "green",
-                "orange",
-                "purple",
-                "gray",
-                "default"
-              ]
-            },
-            "doubt": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "doubt_box": {
-              "$ref": "#/$defs/doubtBox"
-            },
-            "continuation": {
-              "const": true
-            }
-          },
-          "additionalProperties": false,
-          "dependentRequired": {
-            "doubt_box": [
-              "doubt"
-            ]
-          }
-        },
-        {
-          "type": "object",
           "description": "照录页边或箭头旁的批注、提示或解释。",
           "required": [
             "annotation"
@@ -424,174 +312,6 @@
                 "pattern": "\\S"
               }
             }
-          }
-        },
-        {
-          "type": "object",
-          "description": "特别提醒或易错点。",
-          "required": [
-            "note"
-          ],
-          "properties": {
-            "note": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/$defs/following"
-                  }
-                }
-              ]
-            },
-            "label": {
-              "type": "string",
-              "pattern": "^[^\\r\\n]*$",
-              "description": "默认「注意」"
-            },
-            "ink": {
-              "enum": [
-                "red",
-                "blue",
-                "green",
-                "orange",
-                "purple",
-                "gray",
-                "default"
-              ]
-            },
-            "doubt": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "doubt_box": {
-              "$ref": "#/$defs/doubtBox"
-            },
-            "continuation": {
-              "const": true
-            }
-          },
-          "additionalProperties": false,
-          "dependentRequired": {
-            "doubt_box": [
-              "doubt"
-            ]
-          }
-        },
-        {
-          "type": "object",
-          "description": "原稿追加的内容。",
-          "required": [
-            "supplement"
-          ],
-          "properties": {
-            "supplement": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/$defs/following"
-                  }
-                }
-              ]
-            },
-            "label": {
-              "type": "string",
-              "pattern": "^[^\\r\\n]*$",
-              "description": "默认「补充」"
-            },
-            "ink": {
-              "enum": [
-                "red",
-                "blue",
-                "green",
-                "orange",
-                "purple",
-                "gray",
-                "default"
-              ]
-            },
-            "doubt": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "doubt_box": {
-              "$ref": "#/$defs/doubtBox"
-            },
-            "continuation": {
-              "const": true
-            }
-          },
-          "additionalProperties": false,
-          "dependentRequired": {
-            "doubt_box": [
-              "doubt"
-            ]
-          }
-        },
-        {
-          "type": "object",
-          "description": "原稿中的总结或小结。",
-          "required": [
-            "summary"
-          ],
-          "properties": {
-            "summary": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/$defs/following"
-                  }
-                }
-              ]
-            },
-            "label": {
-              "type": "string",
-              "pattern": "^[^\\r\\n]*$",
-              "description": "默认「总结」"
-            },
-            "ink": {
-              "enum": [
-                "red",
-                "blue",
-                "green",
-                "orange",
-                "purple",
-                "gray",
-                "default"
-              ]
-            },
-            "doubt": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "doubt_box": {
-              "$ref": "#/$defs/doubtBox"
-            },
-            "continuation": {
-              "const": true
-            }
-          },
-          "additionalProperties": false,
-          "dependentRequired": {
-            "doubt_box": [
-              "doubt"
-            ]
           }
         },
         {
@@ -788,6 +508,286 @@
               "type": "string",
               "pattern": "^[^\\r\\n]*$",
               "description": "默认「证」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
+            }
+          },
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "原稿已有题号或明确题干，保留分问顺序。",
+          "required": [
+            "question"
+          ],
+          "properties": {
+            "question": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/following"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
+            }
+          },
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "只录原稿已有解答，空白不补。",
+          "required": [
+            "solution"
+          ],
+          "properties": {
+            "solution": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/following"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「解」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
+            }
+          },
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "特别提醒或易错点。",
+          "required": [
+            "note"
+          ],
+          "properties": {
+            "note": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/following"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「注意」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
+            }
+          },
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "原稿追加的内容。",
+          "required": [
+            "supplement"
+          ],
+          "properties": {
+            "supplement": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/following"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「补充」"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
+            }
+          },
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "原稿中的总结或小结。",
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/following"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "默认「总结」"
             },
             "ink": {
               "enum": [

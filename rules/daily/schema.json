@@ -19,6 +19,62 @@
         },
         {
           "type": "object",
+          "description": "日记或记录中的日期。",
+          "required": [
+            "date"
+          ],
+          "properties": {
+            "date": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/following"
+                  }
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]*$",
+              "description": "照录"
+            },
+            "ink": {
+              "enum": [
+                "red",
+                "blue",
+                "green",
+                "orange",
+                "purple",
+                "gray",
+                "default"
+              ]
+            },
+            "doubt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "doubt_box": {
+              "$ref": "#/$defs/doubtBox"
+            },
+            "continuation": {
+              "const": true
+            }
+          },
+          "additionalProperties": false,
+          "dependentRequired": {
+            "doubt_box": [
+              "doubt"
+            ]
+          }
+        },
+        {
+          "type": "object",
           "description": "普通段落或没有匹配模块的内容，直接写字符串。",
           "required": [
             "text"
@@ -77,62 +133,6 @@
           },
           "then": {
             "required": [
-              "doubt"
-            ]
-          }
-        },
-        {
-          "type": "object",
-          "description": "日记或记录中的日期。",
-          "required": [
-            "date"
-          ],
-          "properties": {
-            "date": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/$defs/following"
-                  }
-                }
-              ]
-            },
-            "label": {
-              "type": "string",
-              "pattern": "^[^\\r\\n]*$",
-              "description": "照录"
-            },
-            "ink": {
-              "enum": [
-                "red",
-                "blue",
-                "green",
-                "orange",
-                "purple",
-                "gray",
-                "default"
-              ]
-            },
-            "doubt": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "doubt_box": {
-              "$ref": "#/$defs/doubtBox"
-            },
-            "continuation": {
-              "const": true
-            }
-          },
-          "additionalProperties": false,
-          "dependentRequired": {
-            "doubt_box": [
               "doubt"
             ]
           }

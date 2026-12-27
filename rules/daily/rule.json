@@ -4,14 +4,25 @@
   "name": "日常",
   "color": "default",
   "modules": [
-    "text",
     "date",
+    "text",
     "supplement"
   ],
   "overrides": {
+    "text": {
+      "examples": [
+        "下午去图书馆还书，在书里发现一张旧借书单。",
+        "单子上列了三本书，最后一本是《昆虫记》。我照着索书号找过去，书还在架上，就把它借了回来。"
+      ]
+    },
     "supplement": {
       "cue": "天气、心情、地点、人员等附记，沿用原标签。",
-      "examples": [{"supplement": "晴", "label": "天气"}, {"supplement": "轻松", "label": "心情"}],
+      "examples": [
+        {
+          "supplement": "下周日还书，记得带上借书证。",
+          "label": "备忘"
+        }
+      ],
       "label": {
         "mode": "source",
         "value": ""

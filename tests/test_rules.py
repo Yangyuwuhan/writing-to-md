@@ -21,8 +21,8 @@ class RulesTest(unittest.TestCase):
 
     def test_bundled(self):
         self.assertEqual(build_rules.build(check=True, root=self.root), 6)
-        for key, expected in (("study", "text heading image table question solution annotation note supplement summary definition theorem proposition proof"),
-                              ("daily", "text date supplement")):
+        for key, expected in (("study", "text heading image table annotation definition theorem proposition proof question solution note supplement summary"),
+                              ("daily", "date text supplement")):
             profile = rb.load_rule(key, self.root)
             self.assertEqual([m["id"] for m in profile["modules"]], expected.split())
             generated = rb.artifacts(profile)
