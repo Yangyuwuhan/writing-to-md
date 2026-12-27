@@ -131,7 +131,7 @@ python scripts/rules.py show events
 
 ### 示例 · 在会议记录中增加「风险」
 
-将规则源定义保存为 `meeting.json`。`modules` 按顺序列出模块 ID，`overrides` 只覆盖已启用模块的属性，不能替换 ID 和结构类型。
+将规则源定义保存为 `meeting.json`。`version` 填规则格式编号 `3`。`modules` 按顺序列出模块 ID，`overrides` 只覆盖已启用模块的属性，不能替换 ID 和结构类型。
 
 ```json
 {
@@ -182,7 +182,7 @@ python scripts/flow.py start --input "../会议.pdf" --work "../会议笔记" --
 
 ## 文件保存在哪里
 
-V3.3 的 `--work` 指向项目根目录。笔记文件夹与 `work/` 并列。以 `finish --title "高数课堂笔记"` 为例，默认交付的文件夹只含以下内容。
+`--work` 指向项目根目录。笔记文件夹与 `work/` 并列。以 `finish --title "高数课堂笔记"` 为例，默认交付的文件夹只含以下内容。
 
 ```text
 高数课堂笔记/
@@ -207,7 +207,7 @@ V3.3 的 `--work` 指向项目根目录。笔记文件夹与 `work/` 并列。�
 | `work/transcripts/page-NNN.doc.json` | 每页一份当前规范页，包含 `blocks`、版本及校验信息 |
 | `work/history/page-NNN/` | 修订时归档旧稿 `vNNNN.json`，目视登记时写入 `checked.json`。仅 `--debug` 项目保留 `raw/` 原始提交和 `rejected/` 校验退回记录 |
 | `work/.cache/draft/`、`work/.cache/checks/` | 按需生成的选页 Markdown、裁图、对照页及检查材料。常规 `finish` 不留整稿缓存 |
-| `work/metrics/` | 仅 `start --debug` 启用命令事件和[统计汇总](testing.md#统计口径) |
+| `work/metrics/` | 仅 `start --debug` 启用命令事件和统计汇总 |
 | `work/review.md` | 最近一次交付的说明和审核报告，含指向正文的相对链接、检查结果与疑点 |
 | `work/manifest.json` | 最近一次交付的文件清单、来源与复核记录 |
 | `work/backups/final-时间戳/` | `finish --force` 替换成稿时保留的旧版 |

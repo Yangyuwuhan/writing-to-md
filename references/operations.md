@@ -1,6 +1,6 @@
 # 转录、复核与版本操作
 
-从 Skill 根目录运行命令。把 `python` 换成[安装时使用的解释器](../README.md)，把 `../原稿` 和 `../笔记项目` 换成实际路径。以下例子中的页码、版本和裁框都需要按项目替换。
+从 Skill 根目录运行命令。把 `python` 换成[安装时使用的解释器](#安装选项)，把 `../原稿` 和 `../笔记项目` 换成实际路径。以下例子中的页码、版本和裁框都需要按项目替换。
 
 ## 安装选项
 
@@ -18,7 +18,7 @@ python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule
 ```
 
 - `--input` 接受 PDF、PNG、JPG/JPEG、WEBP、TIF/TIFF、BMP 或目录。目录只读顶层，文件名按数字自然排序，例如 `2.png` 在 `10.png` 之前。PDF 和多帧图片按页或帧展开。检查返回的页数及 `warnings`，尤其注意被忽略的文件和近空白页。
-- `--work` 指向新目录或空目录。原件副本放入 `work/input/`，页图放入 `work/pages/`。工作目录不要和原稿或 Skill 目录混用。后续命令始终传项目根目录，不要传其下的 `work/`。V3.2 及更早的工作目录用原版本续做，旧交付包仍可独立打开。
+- `--work` 指向新目录或空目录。原件副本放入 `work/input/`，页图放入 `work/pages/`。工作目录不要和原稿或 Skill 目录混用。后续命令始终传项目根目录，不要传其下的 `work/`。
 - 按需替换 `--rule study` 或加 `--review-mode focused`、`--review-mode full`。创建时会保存规则和模块快照。后续改用户库不会改变该项目。
 - 大 PDF 不想保留额外副本时，给 `start` 加 `--reference`。两种模式都保留实际使用的 PNG，包括选区外的上一页。引用模式下，外部原件移动或变化时 `status` 的 `source_warnings` 会提示，仍可用导入时的页图继续工作。
 - 需要记录每次提交和运行耗时时，给 `start` 加 `--debug`。默认只保留当前稿、修订历史和必要的复核记录。
@@ -42,7 +42,7 @@ python scripts/flow.py context --work "../课堂选页" --pages "1,3"
 
 `start` 返回全部任务，`context` 可重取指定页的任务。处理每页的模型都要读 `rule_document`，按 `page_list` 对应条目的 `images` 顺序实际看图。除原稿首页外，第一张是紧邻的上页，可能超出选页范围。只把最后一张的内容写入 `output_file`。并行时每个模型都要拿到自己的完整条目和规则，分工的首张同样适用。
 
-确认上页未写完时，在当前页首块加 `"continuation":true`。保留原稿已有标签，衔接不清用 `doubt` 记录。见[页稿格式](output-spec.md#续写和疑点定位)及[只转录续写页](../tests/notebooks/README.md#只转录续写页)。
+确认上页未写完时，在当前页首块加 `"continuation":true`。保留原稿已有标签，衔接不清用 `doubt` 记录。见[页稿格式](output-spec.md#续写和疑点定位)。
 
 ## 连续分页与边界复核
 
@@ -186,7 +186,7 @@ python scripts/flow.py restore --work "../笔记项目" --page 4 --revision 1 --
 
 改框与恢复都会更新当前规范页，**不会回写 `work/incoming/`**。接着改字时，从当前 `work/transcripts/page-004.doc.json` 取出 `blocks` 数组作为新的 `work/incoming/page-004.json`，编辑后只重交该页。不要直接覆盖规范页或把整个规范页对象拿去提交。
 
-首次只保存当前页。修改时，旧稿和版本信息归档到 `work/history/page-NNN/vNNNN.json`。默认重复提交完全相同的页数组文件、置信度也未变化时沿用原版本。需要详细的原始提交和退回记录时，建项目时启用 `--debug`。统计可查 `python scripts/flow.py metrics --work "../笔记项目"`，口径见[测试方法](testing.md)。
+首次只保存当前页。修改时，旧稿和版本信息归档到 `work/history/page-NNN/vNNNN.json`。默认重复提交完全相同的页数组文件、置信度也未变化时沿用原版本。需要详细的原始提交和退回记录时，建项目时启用 `--debug`。统计可查 `python scripts/flow.py metrics --work "../笔记项目"`。
 
 ## 归档、拆分与合并
 

@@ -1,4 +1,4 @@
-"""V3 module library, portable profiles and generated rule files."""
+"""Module library, portable profiles and generated rule files."""
 import copy
 import json
 import os
@@ -73,7 +73,7 @@ def check_header(rule, extra):
     check_id(rule["id"])
     check_text(rule["name"], "规则名")
     if type(rule["version"]) is not int or rule["version"] != 3 or rule["color"] not in ("default", "markers", "none"):
-        raise ValueError("需要 V3 规则及有效颜色模式")
+        raise ValueError("规则格式版本 version 必须为整数 3，color 必须为 default、markers 或 none")
     if not isinstance(rule["modules"], list):
         raise ValueError("modules 必须是数组")
 

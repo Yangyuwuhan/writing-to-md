@@ -161,7 +161,7 @@ def load_bundle(path: Path, keep_json=False) -> Bundle:
             or any(not isinstance(q, dict) or type(q.get("page")) is not int
                    or not 1 <= q["page"] <= manifest["pages"] or not isinstance(q.get("text"), str)
                    or not isinstance(q.get("path"), str) for q in records)):
-        hwlib.fail(f"{path}: invalid V3 review records")
+        hwlib.fail(f"{path}: invalid review records for protocol 3")
     for key in ("original_inputs", "fragments", "warnings"):
         records = manifest.get(key, [])
         if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):

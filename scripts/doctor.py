@@ -21,8 +21,8 @@ sys.dont_write_bytecode = True
 SKILL_DIR = Path(__file__).resolve().parent.parent
 
 
-def check_skill(checks: list[dict]) -> None:
-    """Read the path list only. User edits to the listed files need no rebuild."""
+def check_skill(checks: list[dict]) -> str | None:
+    """Report the release version and check only the listed paths."""
     manifest = SKILL_DIR / "skill.json"
     try:
         config = json.loads(manifest.read_text(encoding="utf-8-sig"))
@@ -36,12 +36,14 @@ def check_skill(checks: list[dict]) -> None:
     except (OSError, ValueError) as exc:
         checks.append(dict(name="skill-files", status="fail", detail=f"skill.json · {exc}",
                            hint="检查技能目录下的 skill.json 及其中的 required_files。"))
-        return
+        return None
     checks.append(dict(
         name="skill-files", status="fail" if missing else "ok",
         detail="缺少文件 " + "、".join(missing) if missing else f"{len(files)} 个关键文件均存在",
         hint="补齐列出的文件，或在重命名后更新 skill.json 中的路径。" if missing else "",
     ))
+    version = config.get("version")
+    return version if isinstance(version, str) else None
 
 
 def check_work(work_value: str | None, checks: list[dict], warnings: list[dict]) -> Path:
@@ -110,7 +112,7 @@ def main() -> None:
             else:
                 add(name, False, repr(exc), hint)
 
-    check_skill(checks)
+    skill_version = check_skill(checks)
     check_work(args.work, checks, warnings)
 
     ready = all(item["status"] != "fail" for item in checks)
@@ -120,6 +122,7 @@ def main() -> None:
                 {
                     "ready": ready,
                     "skill": "writing-to-md",
+                    "skill_version": skill_version,
                     "skill_dir": str(SKILL_DIR),
                     "checks": checks,
                     "warnings": warnings,
@@ -129,6 +132,8 @@ def main() -> None:
             )
         )
     else:
+        if skill_version:
+            print(f"writing-to-md {skill_version}")
         for item in checks:
             label = {"ok": "ok  ", "warn": "warn", "fail": "FAIL"}[item["status"]]
             print(f"[{label}] {item['name']:<16} {item['detail']}")

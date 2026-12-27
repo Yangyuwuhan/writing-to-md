@@ -1,6 +1,6 @@
 {
   "name": "writing-to-md",
-  "version": "3.3.0",
+  "version": "1.0.3",
   "required_files": [
     "SKILL.md",
     "requirements.txt",

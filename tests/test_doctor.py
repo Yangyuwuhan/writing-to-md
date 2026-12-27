@@ -38,6 +38,13 @@ class FileCheck(unittest.TestCase):
         self.assertEqual(report["ready"], expected == 0)
         return next(check for check in report["checks"] if check["name"] == "skill-files")
 
+    def test_release_version_comes_from_manifest(self):
+        config = json.loads(self.manifest.read_bytes())
+        self.assertRegex(config["version"], r"^\d+\.\d+\.\d+$")
+        config["version"] = "1.2.34"
+        self.manifest.write_text(json.dumps(config), encoding="utf-8")
+        self.assertEqual(self.command("doctor.py", "--json")["skill_version"], config["version"])
+
     def test_checks_names_only(self):
         # Only the doctor and its path list need readable contents for this check.
         for name in self.files:

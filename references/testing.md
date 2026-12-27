@@ -71,10 +71,21 @@ B 组第 4 页会提示 Mermaid 笔色保存在源稿。PDF 重复 A 组的 6 �
 
 检查 `finish` 返回的 `output` 目录，默认仅有同名正文和 `figures/`，C 组的图片目录应为空。打开 `work/review.md`，确认相对链接指向 `deliverable`，核对正文和实际裁图。用 `work/manifest.json` 核对 `released`、`questions`、`boundaries` 以及 `visual_review` 中的 `required`、`checked` 与 `pending`。验证真实读图还要看宿主的操作记录。
 
+## 打包 Skill
+
+在仓库根目录从已提交的代码打包。文件名中的版本号取自该提交的 [skill.json](../skill.json)。以下 PowerShell 命令在仓库外生成 ZIP，包含安装入口和依赖清单，不含已安装的依赖、测试材料和开发文档。
+
+```powershell
+$version = (git show HEAD:skill.json | ConvertFrom-Json).version
+git archive --prefix=writing-to-md/ -o "../writing-to-md-$version.zip" HEAD LICENSE SKILL.md Studio.cmd assets install.py modules references/operations.md references/output-spec.md references/troubleshooting.md requirements.txt rules scripts skill.json studio
+```
+
+解压到空目录，在解压出的 `writing-to-md/` 中运行 `python install.py`。核对自检显示的版本与文件名一致，再用安装后的解释器运行 `python scripts/build_rules.py --check`。
+
 ## 如何做新旧版本对照
 
 1. 固定版本、规则、原图、模型、推理强度、并发与页码分组，记录原图摘要以核对样本一致性。先选少量页面试跑，再做全量对照。
-2. 保留首次识别输出和最后交付结果。V3.3 要追踪每次提交，建项目时加 `--debug`。在 `work/history/page-NNN/` 对照 `rejected/` 的退回时间和 `raw/v0001.json`。首次接收的稿件可能已经修过。
+2. 保留首次识别输出和最后交付结果。要追踪每次提交，建项目时加 `--debug`。在 `work/history/page-NNN/` 对照 `rejected/` 的退回时间和 `raw/v0001.json`。首次接收的稿件可能已经修过。
 3. 先比较相同审核模式下的结果，再比较各版默认流程。若共用了首轮识别结果或复核记录，注明共享部分。分开记录识别、修订和复核耗时。
 4. 以可核验原稿为准，分别统计文字、公式、遗漏、模块、颜色和裁图。每个指标列出正确数、可评数、页码和反例。无法辨认或没有该类内容的样本不计入该项分母。抽查命中率不代表全文准确率，疑点减少也不等于识别改善。
 

@@ -1,4 +1,4 @@
-"""Frozen inputs, page inspection and audit scope for V3 projects."""
+"""Frozen inputs, page inspection and audit scope for transcription projects."""
 from __future__ import annotations
 
 import json
@@ -21,7 +21,7 @@ def read(path):
 def settings(work):
     marker = read(work / hwlib.PROJECT_MARKER)
     if not isinstance(marker, dict) or marker.get("protocol") != 3 or marker.get("review_mode") not in MODES:
-        raise ValueError("需要 flow.py start 建立的 V3 项目。")
+        raise ValueError("需要由 flow.py start 建立的项目，协议版本应为 3，并包含有效的审核模式。")
     return marker
 
 

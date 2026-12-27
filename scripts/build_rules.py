@@ -27,7 +27,7 @@ def build(rule=None, check=False, root=None):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="生成或校验 V3 规则")
+    parser = argparse.ArgumentParser(description="生成或校验转录规则")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--rule")
     group.add_argument("--all", action="store_true")

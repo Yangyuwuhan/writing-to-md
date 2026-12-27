@@ -1,4 +1,4 @@
-"""Manage V3 user rules without changing bundled files."""
+"""Manage user rules without changing bundled files."""
 import argparse
 from pathlib import Path
 from document import parse
@@ -36,7 +36,7 @@ def run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="管理 V3 规则与模块库")
+    parser = argparse.ArgumentParser(description="管理转录规则与模块库")
     parser.add_argument("--library", type=Path, help="独立用户库目录")
     commands = parser.add_subparsers(dest="command", required=True)
     for key, title in (("list", "列出规则及模块"), ("show", "输出原始规则 JSON"),

@@ -1,4 +1,4 @@
-"""V3 JSON contract tested without loading rule files."""
+"""Page format 3 JSON contract tested without loading rule files."""
 from pathlib import Path
 import sys
 import unittest

@@ -4,7 +4,7 @@
 
 ## 环境正常，为什么还不能转录
 
-`python scripts/doctor.py --json` 检查 Python、依赖、关键文件路径、写入权限和磁盘空间。先看 `ready` 和各项 `detail`。
+`python scripts/doctor.py --json` 检查 Python、依赖、关键文件路径、写入权限和磁盘空间。`skill_version` 显示已安装的 Skill 版本。先看 `ready` 和各项 `detail`。
 
 | 现象 | 处理 |
 | --- | --- |
@@ -12,7 +12,7 @@
 | 缺 Pillow 或 PDF 导入失败 | 确认使用了同一个虚拟环境。纯图片不需要 PDF 引擎。要读 PDF 时重新执行完整安装，检查文件是否加密或损坏 |
 | `skill-files` 列出缺失路径 | 补齐对应文件。如果主动移动了关键文件，同步修改 `skill.json` 中的 `required_files`。只改源码、样式或换行符无需重建清单 |
 | 自检通过，Agent 却看不到原稿 | 让 Agent 实际读取[自检图](../assets/selftest.png)。本地自检不能验证宿主的读图能力。无法读图时报告受影响页码，别把它们标成空白 |
-| `--work must be new or empty` | 已有 V3.3 项目用 `status` 续做。V3.2 及更早的项目用对应版本续做。若上一次导入中断，保留现场，修复原因后换新目录重新导入 |
+| `--work must be new or empty` | 已有项目用 `status` 续做。若上一次导入中断，保留现场，修复原因后换新目录重新导入 |
 | 页数不符或顺序异常 | 对照 `work/project.json` 的 `pages` 数组。`start --pages` 用原稿连续页号，后续命令用项目页号。用 `context` 重取页图，`images` 中只有最后一张是待转录页。见[选页与跨页衔接](operations.md#选页与跨页衔接) |
 
 ## 提交被退回，或修改后正文没变化

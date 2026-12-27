@@ -1,4 +1,4 @@
-"""V3 module layout and inline text/TeX ink rendering."""
+"""Module layout and inline text/TeX ink rendering."""
 import re
 
 import hwlib

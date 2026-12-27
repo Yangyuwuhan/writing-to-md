@@ -41,7 +41,7 @@
 
 ## 快速使用
 
-1. 下载并解压仓库，把含 `SKILL.md` 的目录命名为 `writing-to-md`，放进 Agent 的技能目录。
+1. 在[最新发布页](https://github.com/Yangyuwuhan/writing-to-md/releases/latest)下载 `writing-to-md-版本号.zip`，解压后把 `writing-to-md` 文件夹放进 Agent 的技能目录。
 2. 在该目录用 Python 3.10 或更高版本运行 `python install.py`。只转图片可用 `python install.py --images-only`。
 3. 把原稿交给能读图、读写文件并执行命令的 Agent，告诉它你需要哪些页。
 
@@ -55,4 +55,4 @@
 - **本地脚本排版** · Python 校验页稿、裁图并生成 Markdown。多代理协作时，可把交接处的两页并排核对。
 - **项目与成稿分开保存** · 默认只交付正文和 `figures/`，可按需保留逐页 JSON。疑点见 `work/review.md`。
 
-[使用手册](references/operations.md) · [自定义规则](references/output-spec.md) · [常见问题](references/troubleshooting.md) · [测试样例](tests/notebooks/README.md) · [许可证](LICENSE)
+[使用手册](references/operations.md) · [自定义规则](references/output-spec.md) · [常见问题](references/troubleshooting.md) · [测试样例](tests/notebooks/README.md) · [版本记录](CHANGELOG.md) · [许可证](LICENSE)

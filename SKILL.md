@@ -67,4 +67,4 @@ python scripts/flow.py finish --work "../笔记项目" --title "高数课堂笔�
 
 以本次 `finish` 返回 `released: true` 为交付依据。按返回的 `output` 和 `deliverable` 给出笔记文件夹与正文路径，另附 `review` 指向的校对报告。报告页数、自动检查结果、实际目视范围和待确认数。未目视核对时明确说明。报告和 `manifest` 指向的清单留在 `work/`。保留项目与原稿，未经请求不清理、不上传。
 
-改框、恢复版本、重建交付包或拆分合并查[项目操作](references/operations.md)。导入、校验、复核或显示异常查[排错](references/troubleshooting.md)。开发验证查[测试方法](references/testing.md)。
+改框、恢复版本、重建交付包或拆分合并查[项目操作](references/operations.md)。导入、校验、复核或显示异常查[排错](references/troubleshooting.md)。

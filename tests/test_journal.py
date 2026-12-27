@@ -1,4 +1,4 @@
-"""Submission ownership, revision integrity and recovery in V3.3 projects."""
+"""Submission ownership, revision integrity and recovery in transcription projects."""
 from hashlib import sha256
 import json
 from pathlib import Path
