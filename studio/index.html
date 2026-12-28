@@ -20,7 +20,10 @@
 <main>
   <aside>
     <label>规则库<select id="profiles"></select></label>
-    <small id="origin"></small>
+    <div class="row rule-status">
+      <small id="origin"></small>
+      <button id="delete-rule" class="danger" hidden>删除规则</button>
+    </div>
     <small id="project-hint" hidden></small>
     <div class="row section"><b id="count">模块</b><button id="add">＋ 添加</button></div>
     <nav id="modules"></nav>
@@ -40,14 +43,20 @@
         <button id="single" aria-pressed="true">当前模块</button>
         <button id="examples" aria-pressed="false">全套示例</button>
       </div>
+      <div id="doc-tools" class="row" hidden>
+        <b id="doc-mode"></b>
+        <button id="reset-doc" hidden>恢复自动生成</button>
+      </div>
       <div class="row exports">
         <button id="open-reader" disabled title="用系统默认阅读器打开临时 Markdown 副本">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M10 5H4v15h15v-6"/></svg>用默认阅读器打开
         </button>
-        <button id="download" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载</button>
+        <button id="download" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span id="download-label">下载</span></button>
       </div>
     </div>
     <small id="diagnostics" role="status"></small>
+    <small id="doc-help" hidden></small>
+    <textarea id="agent-document" hidden spellcheck="false" aria-label="Agent 文档" aria-describedby="doc-help"></textarea>
     <textarea id="json-source" hidden spellcheck="false" aria-label="页面 JSON"></textarea>
     <pre id="code" tabindex="0"></pre>
   </article>

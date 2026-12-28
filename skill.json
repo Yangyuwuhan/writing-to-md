@@ -5,6 +5,7 @@
     "SKILL.md",
     "requirements.txt",
     "assets/selftest.png",
+    "assets/folding.png",
     "scripts/doctor.py",
     "scripts/flow.py",
     "scripts/planning.py",

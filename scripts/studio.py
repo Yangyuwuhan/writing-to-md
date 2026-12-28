@@ -3,6 +3,7 @@ import argparse
 import errno
 from http.client import HTTPConnection, HTTPException
 from http.server import ThreadingHTTPServer
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import tempfile
 import threading
 import time
 import webbrowser
+from zipfile import ZipFile, ZIP_DEFLATED
 
 sys.dont_write_bytecode = True
 
@@ -23,9 +25,17 @@ import project
 import review_server
 import rulebook
 import workspace
+from bundle import figure_name
 
 STATIC = hwlib.SKILL_DIR / "studio"
 PORT = 18642
+
+
+def example_files(markdown, figures):
+    """Use identical relative paths for a reader preview and its downloaded ZIP."""
+    yield "preview.md", markdown.encode("utf-8")
+    for name, asset in figures.items():
+        yield "figures/" + name, asset.read_bytes()
 
 
 class Session:
@@ -87,15 +97,18 @@ class StudioServer(ThreadingHTTPServer):
                     fallback = session
             return fallback
 
-    def open_preview(self, markdown):
+    def open_preview(self, markdown, figures):
         from reader import open_markdown
 
         with self.lock:
             if self.preview_dir is None:
                 self.preview_dir = tempfile.TemporaryDirectory(prefix="wtm-studio-", ignore_cleanup_errors=True)
-            path = Path(self.preview_dir.name) / "preview.md"
-            path.write_text(markdown, encoding="utf-8", newline="\n")
-            open_markdown(path)
+            folder = Path(tempfile.mkdtemp(dir=self.preview_dir.name))
+            for name, contents in example_files(markdown, figures):
+                target = folder / name
+                target.parent.mkdir(exist_ok=True)
+                target.write_bytes(contents)
+            open_markdown(folder / "preview.md")
 
     def server_close(self):
         super().server_close()
@@ -197,7 +210,7 @@ class Handler(review_server.Handler):
         if server.work and not server.workspace:
             return self.send_error(404)
         opening = server.work and self.path == server.base + "launch"
-        if not opening and self.path not in (server.rules + key for key in ("save", "render", "open")):
+        if not opening and self.path not in (server.rules + key for key in ("save", "delete", "render", "open", "download")):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -213,28 +226,51 @@ class Handler(review_server.Handler):
                 raise ValueError("规则和模块必须是对象")
             with server.lock:
                 root = server.library
+                if self.path == server.rules + "delete":
+                    backup = rulebook.delete_rule(raw["id"], root, expected=raw)
+                    return self.reply(dict(backup=str(backup)))
                 if self.path == server.rules + "save":
                     profile = rulebook.save_rule(raw, changes, root)
                     return self.reply(dict(profile=profile))
-                modules = rulebook.library(root)["modules"]
+                library = rulebook.library(root)
+                modules = library["modules"]
                 if changes.keys() & set(rulebook.builtin_ids()[1]):
                     raise ValueError("内置模块为只读")
                 profile = rulebook.resolve(raw, {**modules, **changes})
             from document import preview
             source = data.get("source")
+            figures = {}
             if source is None:
-                samples = [block for item in profile["modules"] for block in item["examples"]]
+                module = data.get("sampleModule")
+                samples = [block for item in profile["modules"] if module is None or item["id"] == module
+                           for block in item["examples"]]
+                if not samples:
+                    raise ValueError("请选择当前规则中的模块")
+                # Only the bundled paper-folding example has a matching illustration.
+                # Do not infer it from a user-supplied image box or Markdown path.
+                if raw == library["rules"]["study"] and module in (None, "image"):
+                    figures[figure_name(1, 1)] = hwlib.ASSETS / "folding.png"
                 source = json.dumps(samples, ensure_ascii=False, indent=2)
             if not isinstance(source, str):
                 raise ValueError("页面 JSON 必须为字符串")
+            if self.path == server.rules + "download":
+                if not figures:
+                    raise ValueError("只有带插图的内置示例需要打包")
+                markdown, _ = preview(source, profile, supplied=figures)
+                contents = BytesIO()
+                with ZipFile(contents, "w", compression=ZIP_DEFLATED) as archive:
+                    for name, value in example_files(markdown, figures):
+                        archive.writestr(name, value)
+                return self.send(contents.getvalue(), "application/zip")
             if self.path == server.rules + "open":
-                markdown, _ = preview(source, profile)
-                self.server.open_preview(markdown)
+                markdown, _ = preview(source, profile, supplied=figures)
+                self.server.open_preview(markdown, figures)
                 return self.reply({"opened": True})
             rulebook.check_examples(profile, profile["modules"])
             result = dict(profile=profile, instructions=page_schema.instructions(profile), source=source)
             try:
-                result["markdown"], result["warnings"] = preview(source, profile)
+                result["markdown"], result["warnings"] = preview(source, profile, supplied=figures)
+                result["illustrated"] = bool(figures)
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 result["previewError"] = str(exc)
             self.reply(result)

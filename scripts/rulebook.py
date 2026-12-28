@@ -71,8 +71,17 @@ def check_module(m):
 
 
 def check_header(rule, extra):
-    fields(rule, {"version", "id", "name", "modules", "color", extra}, "规则")
+    keys = {"version", "id", "name", "modules", "color", extra}
+    if isinstance(rule, dict) and "agent_document" in rule:
+        keys.add("agent_document")
+    fields(rule, keys, "规则")
     check_id(rule["id"])
+    if "agent_document" in rule:
+        if rule["id"] in builtin_ids()[0] or rule.get("builtin"):
+            raise ValueError("内置规则的 Agent 文档只读，请先复刻规则")
+        text = rule["agent_document"]
+        if not isinstance(text, str) or not text.strip() or "\0" in text:
+            raise ValueError("Agent 文档不能为空。如需使用默认内容，请恢复自动生成")
     check_text(rule["name"], "规则名")
     if type(rule["version"]) is not int or rule["version"] != 3 or rule["color"] not in ("default", "markers", "none"):
         raise ValueError("规则格式版本 version 必须为整数 3，color 必须为 default、markers 或 none")
@@ -111,8 +120,11 @@ def resolve(rule, modules):
         if m["id"] != key or not isinstance(patch, dict) or set(patch) - (FIELDS - {"id", "type"}):
             raise ValueError(f"{key} 引用或覆盖无效")
         items.append(copy.deepcopy({**m, **patch}))
-    return validate_profile(dict(version=3, id=rule["id"], name=rule["name"], color=rule["color"],
-                                 builtin=rule["id"] in builtin_ids()[0], modules=items))
+    profile = dict(version=3, id=rule["id"], name=rule["name"], color=rule["color"],
+                   builtin=rule["id"] in builtin_ids()[0], modules=items)
+    if "agent_document" in rule:
+        profile["agent_document"] = rule["agent_document"]
+    return validate_profile(profile)
 
 
 def library(root=None):

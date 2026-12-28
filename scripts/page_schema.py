@@ -23,6 +23,8 @@ SHAPES = {
 
 
 def instructions(profile, full=False):
+    if not full and "agent_document" in profile:
+        return profile["agent_document"].replace("\r\n", "\n").replace("\r", "\n")
     ids = {m["type"] for m in profile["modules"]}
     lines = ["# " + profile["name"] + (" · 使用指南" if full else " · 转录规则"), "",
              "每页提交一个 JSON 数组，按原稿顺序录入，空白页写 []。普通正文直接写字符串，无匹配模块时回退 text。数学直接写在文本中。",

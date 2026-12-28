@@ -95,6 +95,7 @@ class RulesTest(unittest.TestCase):
     def test_validation(self):
         daily = self.data["rules"]["daily"]
         for change in (dict(version=2), dict(id="../custom"), dict(modules=["text", "text"]),
+                       dict(agent_document="覆盖"), dict(id="mine", agent_document="  "),
                        dict(modules=["text", "missing"]), dict(modules=["date"]),
                        dict(overrides={"table": {}}), dict(overrides={"text": {"type": "content"}}),
                        dict(overrides={"date": {"layout": "template", "template": "{{bad}}{{body}}"}})):
@@ -114,7 +115,10 @@ class RulesTest(unittest.TestCase):
         rule = dict(self.data["rules"]["daily"], id="one", modules=["text", "topic"], overrides={})
         snapshot = rb.save_rule(rule, {"topic": item}, self.root)
         rb.save_rule(dict(rule, id="two"), {}, self.root)
+        rule["agent_document"] = "保留所有小标题。"
         rb.save_rule(rule, {"topic": dict(item, cue="新的提示")}, self.root)
+        build_rules.build(rule="one", root=self.root)
+        self.assertEqual((self.root / "rules/one/RULE.md").read_text(encoding="utf8"), rule["agent_document"])
         self.assertEqual(build_rules.build(check=True, root=self.root), 12)
         self.assertIn("新的提示", (self.root / "rules/two/RULE.md").read_text(encoding="utf8"))
         self.assertNotIn("新的提示", rb.artifacts(rb.validate_profile(snapshot))["RULE.md"])

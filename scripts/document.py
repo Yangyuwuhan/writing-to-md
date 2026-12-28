@@ -324,8 +324,8 @@ class Page:
                     temp.unlink(missing_ok=True)
 
 
-def preview(source, profile):
+def preview(source, profile, *, supplied=()):
     result = Page(parse(source), profile)
-    if result.boxes:
+    if result.boxes.keys() - set(supplied):
         result.warn("试排仅显示裁图引用，实际裁图在项目中生成")
     return result.markdown, result.warnings

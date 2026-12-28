@@ -19,7 +19,7 @@ function button(text, onClick, className = 'quiet') {
 const layouts = {plain: '普通段落', bold: '粗体标签', heading: '标题', quote: '引用块', alert: 'NOTE 提示框', template: '自定义模板'}
 function download(name, value, type = 'text/plain') {
   const link = element('a')
-  link.href = URL.createObjectURL(new Blob([value], {type: type + ';charset=utf-8'}))
+  link.href = URL.createObjectURL(value instanceof Blob ? value : new Blob([value], {type: type + ';charset=utf-8'}))
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1200)
@@ -33,8 +33,9 @@ const base = id => changes[id] ?? db.modules[id]
 const definition = id => ({...base(id), ...rule.overrides[id]})
 const candidates = () => ({...db.modules, ...changes})
 const payload = () => ({rule, modules:changes})
-const previewPayload = () => ({...payload(), source: sourceMode === 'custom' ? $('json-source').value :
-  sourceMode === 'single' ? pretty(definition(current).examples) : null})
+const previewPayload = () => ({...payload(),
+  source:sourceMode === 'custom' ? $('json-source').value : null,
+  sampleModule:sourceMode === 'single' ? current : null})
 const dialog = document.querySelector('dialog')
 let notice
 function toast(text) {
@@ -48,6 +49,7 @@ async function api(path, data) {
   const response = await fetch('.' + path, data && {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
   })
+  if (response.ok && response.headers.get('content-type') === 'application/zip') return response.blob()
   const body = await response.json()
   if (!response.ok) throw Error(body.error || '请求失败')
   return body
@@ -125,6 +127,35 @@ function newRule(clone) {
 $('new').onclick = () => newRule(false)
 $('clone').onclick = () => newRule(true)
 
+function defaultRule() {
+  const linked = db.initialRule && own(db.rules,db.initialRule)
+  if (db.initialRule) {
+    $('project-hint').hidden = false
+    $('project-hint').textContent = linked
+      ? '修改规则库不会改变当前项目的规则快照。'
+      : '用户库中没有「'+db.initialRule+'」。当前项目仍使用原有规则快照。'
+  }
+  return linked ? db.rules[db.initialRule] : db.rules.study
+}
+$('delete-rule').onclick = async()=>{
+  if (readonly()) return
+  const saved = db.rules[rule.id]
+  if (!saved) {
+    if (confirm('放弃尚未保存的规则「'+rule.name+'」和本次模块修改？')) switchRule(defaultRule())
+    return
+  }
+  const message = '删除规则「'+saved.name+'」 ('+saved.id+')？\n规则会移至用户库的 trash 文件夹。共享模块和已有项目会保留。'
+  if (!confirm(message+(dirty ? '\n未保存的修改将丢失。' : ''))) return
+  document.querySelector('main').inert = document.querySelector('header').inert = true
+  try {
+    await api('/delete',{rule:saved})
+    delete db.rules[saved.id]
+    switchRule(defaultRule())
+    toast('已移至用户库的 trash 文件夹 · '+saved.name)
+  } catch (error) { toast(error.message) }
+  finally { document.querySelector('main').inert = document.querySelector('header').inert = false }
+}
+
 function selectModule(id) {
   current = id
   if (sourceMode !== 'custom') sourceMode = 'single'
@@ -178,6 +209,8 @@ function removeModule() {
 }
 function state() {
   $('origin').textContent = readonly() ? '内置 · 只读，复刻后可编辑' : dirty ? '● 有未保存的修改' : '用户库 · 已保存'
+  $('delete-rule').hidden = readonly()
+  $('delete-rule').textContent = own(db.rules,rule.id) ? '删除规则' : '放弃草稿'
   $('add').disabled = readonly()
   $('clone').disabled = !own(db.rules,rule.id)
   $('save').disabled = readonly() || !dirty || !result
@@ -296,7 +329,7 @@ function diagnostics(message,error = false) {
 }
 function output() {
   if (tab === 'json') return ['page.json',$('json-source').value]
-  if (tab === 'markdown') return ['preview.md',result?.markdown]
+  if (tab === 'markdown') return [result?.illustrated ? 'preview.zip' : 'preview.md',result?.markdown]
   return ['RULE.md',result?.instructions]
 }
 function showTab(next) {
@@ -304,14 +337,29 @@ function showTab(next) {
   for (const node of $('tabs').children) node.setAttribute('aria-pressed',node.dataset.tab === next)
   $('single').setAttribute('aria-pressed',sourceMode === 'single')
   $('examples').setAttribute('aria-pressed',sourceMode === 'all')
-  $('samples').hidden = $('open-reader').hidden = next === 'RULE.md'
+  const doc = next === 'RULE.md'
+  $('samples').hidden = $('open-reader').hidden = doc
+  const editor = $('agent-document')
+  editor.hidden = $('doc-tools').hidden = $('doc-help').hidden = !doc
+  if (doc) {
+    const manual = own(rule,'agent_document')
+    const value = manual ? rule.agent_document : result?.instructions ?? ''
+    if (editor.value !== value) editor.value = value
+    editor.readOnly = readonly() || (!manual && !result)
+    $('doc-mode').textContent = readonly() ? '内置文档 · 只读' : manual ? '自定义文档' : '自动生成'
+    $('reset-doc').hidden = readonly() || !manual
+    $('doc-help').textContent = readonly() ? '如需编辑，请先复刻规则。' :
+      manual ? '保存规则后，新项目会使用这份文档。修改模块时，请同步更新文档。' :
+        '文档随模块生成。直接编辑即可改用自定义文档。'
+  }
   $('open-reader').disabled = !result?.markdown
   $('json-source').hidden = next !== 'json'
-  $('code').hidden = next === 'json'
+  $('code').hidden = next !== 'markdown'
   const [name,value] = output()
   $('code').textContent = $('code').hidden ? '' : value ?? ''
   $('download').disabled = value == null
   $('download').title = name
+  $('download-label').textContent = name === 'preview.zip' ? '下载 ZIP' : '下载'
   if (result) {
     if (next === 'RULE.md') diagnostics('')
     else if (result.previewError) diagnostics(result.previewError,true)
@@ -345,6 +393,16 @@ function schedule() {
 }
 for (const node of $('tabs').children) node.onclick = ()=>showTab(node.dataset.tab)
 $('json-source').oninput = () => {sourceMode = 'custom';schedule()}
+$('agent-document').oninput = e=>{
+  if (readonly()) return
+  rule.agent_document = e.target.value
+  changed()
+}
+$('reset-doc').onclick = ()=>{
+  if (readonly() || !confirm('用当前模块自动生成的内容替换手写文档？保存规则后生效。')) return
+  delete rule.agent_document
+  changed()
+}
 function sample(mode) {
   if (sourceMode === 'custom' && !confirm('用示例替换当前试排稿？')) return
   sourceMode = mode
@@ -360,7 +418,13 @@ $('open-reader').onclick = async()=>{
   } catch (error) { toast(error.message+'，也可以下载 Markdown 后自行打开。') }
   finally { $('open-reader').disabled = !result?.markdown }
 }
-$('download').onclick = ()=>download(...output())
+$('download').onclick = async()=>{
+  const [name,value] = output()
+  if (name !== 'preview.zip') return download(name,value)
+  try {
+    download(name,await api('/download',previewPayload()))
+  } catch (error) { toast(error.message) }
+}
 $('export').onclick = ()=>download(rule.id+'.json',pretty(result.profile),'application/json')
 $('save').onclick = async()=>{
   const affected = Object.values(db.rules).filter(r=>r.id !== rule.id && r.modules.some(id=>own(changes,id)))
@@ -379,12 +443,5 @@ $('save').onclick = async()=>{
 window.onbeforeunload = e=>{if (dirty) {e.preventDefault();e.returnValue = true}}
 api('/config').then(config=>{
   db = config
-  const linked = db.initialRule && own(db.rules,db.initialRule)
-  if (db.initialRule) {
-    $('project-hint').hidden = false
-    $('project-hint').textContent = linked
-      ? '修改规则库不会改变当前项目的规则快照。'
-      : '当前库中没有项目规则「'+db.initialRule+'」。请用建项目时的 --library 重开。当前项目的规则快照保持不变。'
-  }
-  switchRule(linked ? db.rules[db.initialRule] : db.rules.study)
+  switchRule(defaultRule())
 }).catch(error=>diagnostics(error.message,true))
