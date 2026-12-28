@@ -18,7 +18,7 @@ description: 把手写或印刷笔记的 PDF、照片、扫描件按原稿转录
 - 使用 Python 3.10+。缺依赖时运行 `python install.py`，自动安装图片和 PDF 依赖并自检。下文 `python` 指安装成功时打印的解释器，Windows 通常为 `.\.venv\Scripts\python.exe`，macOS / Linux 为 `.venv/bin/python`。
 - 已有环境首次使用时运行 `python scripts/doctor.py`。实际查看[读图自检图](assets/selftest.png)，无法看图时说明限制并保留进度。
 - 优先用用户指定的规则。题解、证明或需要图表时选 `study`，日期与简短生活记录选 `daily`。自定义 ID 可用 `python scripts/rules.py list` 查询。
-- 自定义时先查[模块与规则](references/output-spec.md#创建和复用规则)。根据用户要求确定识别条件、标签和版式，优先复刻或局部覆盖，避免影响其他规则。先试排，按用户要求保存到用户库。需要手动管理时用 `python scripts/studio.py --open`。已有项目沿用原快照。
+- 自定义时先查[模块与规则](references/output-spec.md#创建和复用规则)。根据用户要求确定识别条件、标签和版式，优先复刻或局部覆盖，避免影响其他规则。先试排，按用户要求保存到用户库。用户规则若有 `agent_document`，修改模块时保留手写文档并检查两者是否一致。需要手动管理时用 `python scripts/studio.py --open`。已有项目沿用原快照。
 
 ```bash
 python scripts/flow.py start --input "../原稿" --work "../笔记项目" --rule study
