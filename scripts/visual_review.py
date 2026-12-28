@@ -162,7 +162,8 @@ def panel(sections, pages, live, toolbar):
     css = (hwlib.ASSETS / "review.css").read_text(encoding="utf8")
     if not toolbar:
         css += (hwlib.SKILL_DIR / "studio/shell.css").read_text(encoding="utf8")
-        toolbar = '<div class="standalone"><b>W</b> writing-to-md</div>'
+        mark = (hwlib.SKILL_DIR / "studio/w.svg").read_text(encoding="utf8").strip()
+        toolbar = f'<div class="standalone">{mark}writing-to-md</div>'
     if not pages:
         sections.append('<section>暂无可校对的页稿。提交后刷新页面即可查看。</section>')
     nav = "".join(f'<a href="#p{p}">第 {p} 页</a>' for p in pages)

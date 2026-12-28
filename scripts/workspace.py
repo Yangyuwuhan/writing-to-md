@@ -25,6 +25,7 @@ def navigation(base=None, bound=False, active=None):
     version = escape(project.read(hwlib.SKILL_DIR / "skill.json")["version"])
     return (STATIC / "shell.html").read_text(encoding="utf8").format(
         css=(STATIC / "shell.css").read_text(encoding="utf8"), version=version,
+        mark=(STATIC / "w.svg").read_text(encoding="utf8").strip(),
         favicon=f'<link rel="icon" href="{base}w.svg">' if base else "",
         home=f'href="{base}"' if base else "",
         navigation=f'<div role="navigation" aria-label="工作台">{"".join(tabs)}</div>' if tabs else "",

@@ -18,7 +18,7 @@
 .wt-bar{gap:clamp(16px,4vw,86px);padding:0 3.6vw;min-height:65px;background:var(--panel);border-bottom:1px solid var(--border);color:var(--ink);font:14px/1.4 "Segoe UI","Microsoft YaHei",sans-serif}
 .wt-bar a{color:inherit;text-decoration:none}
 .wt-name{font:650 17px/1 "Segoe UI",sans-serif;letter-spacing:-.55px;gap:11px;white-space:nowrap}
-.wt-name b,.standalone b{display:grid;place-items:center;background:var(--ink);color:var(--panel);font:800 22px/1 Arial,sans-serif;letter-spacing:-1px;border-radius:8px;width:35px;height:35px}
+.wt-mark{display:block;flex:none;width:35px;height:35px;stroke:none}
 .wt-bar [role=navigation]{gap:clamp(16px,3vw,42px)}
 .wt-bar [role=navigation] a{color:var(--muted);padding:22px 0 19px;border-bottom:3px solid transparent;white-space:nowrap}
 .wt-bar [role=navigation] a:hover{color:var(--ink)}
