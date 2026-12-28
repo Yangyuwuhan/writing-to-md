@@ -11,6 +11,7 @@ import project
 import reader
 from revisions import Journal, encoded
 import visual_review as review
+import workspace
 
 
 def update(work, pages, data):
@@ -86,12 +87,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == server.checks + "visual-review.html":
                 with server.lock:
-                    toolbar = ""
                     if server.workspace:
                         # Follow the completed pages only for the full project workspace.
                         # Standalone review sessions stay confined to the selected pages.
                         server.pages = project.inspect(server.work)[0]["completed"]
                         toolbar = server.navigation("review")
+                    else:
+                        toolbar = workspace.navigation()
                     html, reports = review.preview(server.work, server.pages, project.snapshot(server.work),
                                                    live=True, toolbar=toolbar)
                     files = set()
@@ -106,6 +108,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(html.encode(), "text/html; charset=utf-8")
             if self.path == server.checks + "review.js":
                 return self.send((hwlib.ASSETS / "review.js").read_bytes(), "text/javascript; charset=utf-8")
+            if self.path == server.checks + "theme.js":
+                return self.send((workspace.STATIC / "theme.js").read_bytes(), "text/javascript; charset=utf-8")
             path = server.images.get(self.path)
             if path and path.resolve() == path and path.suffix == ".png":
                 return self.send(path.read_bytes(), "image/png")

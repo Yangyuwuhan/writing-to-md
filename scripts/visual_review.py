@@ -161,6 +161,7 @@ def panel(sections, pages, live, toolbar):
     title = "逐页校对"
     css = (hwlib.ASSETS / "review.css").read_text(encoding="utf8")
     if not toolbar:
+        css += (hwlib.SKILL_DIR / "studio/shell.css").read_text(encoding="utf8")
         toolbar = '<div class="standalone"><b>W</b> writing-to-md</div>'
     if not pages:
         sections.append('<section>暂无可校对的页稿。提交后刷新页面即可查看。</section>')

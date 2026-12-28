@@ -150,6 +150,8 @@ class Handler(review_server.Handler):
                 return self.send(workspace.cover(server.work), "image/png")
             if self.path == server.base + "w.svg":
                 return self.send((STATIC / "w.svg").read_bytes(), "image/svg+xml")
+            if self.path in (server.base + "theme.js", server.rules + "theme.js"):
+                return self.send((STATIC / "theme.js").read_bytes(), "text/javascript; charset=utf-8")
             if self.path == server.rules or (not server.work and self.path == "/"):
                 html = (STATIC / "index.html").read_text(encoding="utf8")
                 return self.page(html.replace("<!--navigation-->", server.navigation("rules")), server.rules)

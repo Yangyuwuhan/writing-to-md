@@ -11,22 +11,24 @@ STATIC = hwlib.SKILL_DIR / "studio"
 MODES = {"quick": "快速", "focused": "重点", "full": "完整"}
 
 
-def navigation(base, bound, active):
+def navigation(base=None, bound=False, active=None):
+    """Keep the common tools on selected-page reviews without project links."""
     links = [("overview", "项目概览", ""),
              ("review", "审核与校对", hwlib.DIRS["checks"] + "/visual-review.html"),
              ("rules", "规则与模块", "rules/" if bound else "")]
     tabs = []
     for key, name, route in links:
-        if not bound and key != "rules":
+        if not base or (not bound and key != "rules"):
             continue
         current = ' aria-current="page"' if key == active else ""
         tabs.append(f'<a href="{base}{route}"{current}>{name}</a>')
     version = escape(project.read(hwlib.SKILL_DIR / "skill.json")["version"])
-    css = (STATIC / "shell.css").read_text(encoding="utf8")
-    return (f'<style>{css}</style><link rel="icon" href="{base}w.svg">'
-            f'<div class="wt-bar"><a class="wt-name" href="{base}"><b>W</b>writing-to-md</a>'
-            f'<div role="navigation" aria-label="工作台">{"".join(tabs)}</div>'
-            f'<span class="wt-version">v{version}</span></div>')
+    return (STATIC / "shell.html").read_text(encoding="utf8").format(
+        css=(STATIC / "shell.css").read_text(encoding="utf8"), version=version,
+        favicon=f'<link rel="icon" href="{base}w.svg">' if base else "",
+        home=f'href="{base}"' if base else "",
+        navigation=f'<div role="navigation" aria-label="工作台">{"".join(tabs)}</div>' if tabs else "",
+    )
 
 
 def delivery(work):
