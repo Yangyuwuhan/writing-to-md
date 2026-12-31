@@ -2,7 +2,7 @@
 
 [下载最新版](https://github.com/Yangyuwuhan/writing-to-md/releases/latest) · [查看原稿与 Obsidian 预览](README.md#转录效果) · [使用手册](references/operations.md)
 
-## 1.0.4 · 开发中
+## 1.0.4 · 2026-12-31
 
 ### 安装与自定义规则
 
